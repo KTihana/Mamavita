@@ -97,3 +97,111 @@
 .safe-bottom {
   padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
+
+/* Mamavita leaf-and-heart splash screen animations */
+@keyframes mvPop {
+  from {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes mvPart {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes mvBeat {
+  0%, 100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.09);
+  }
+  28% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.06);
+  }
+  70% {
+    transform: scale(1);
+  }
+}
+
+@keyframes mvUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mvFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mvFill {
+  to {
+    width: 100%;
+  }
+}
+
+.mv-splash-tile {
+  animation: mvPop 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.mv-splash-leaf {
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  animation: mvPart 0.45s 0.15s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.mv-splash-heart {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: mvPart 0.45s 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.mv-splash-beat {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  animation: mvBeat 1.4s 0.9s ease-in-out infinite;
+}
+
+.mv-splash-wm {
+  opacity: 0;
+  animation: mvUp 0.45s 0.55s ease forwards;
+}
+
+.mv-splash-tg {
+  opacity: 0;
+  animation: mvUp 0.45s 0.7s ease forwards;
+}
+
+.mv-splash-ld {
+  opacity: 0;
+  animation: mvFade 0.35s 0.75s forwards;
+}
+
+.mv-splash-fill {
+  animation: mvFill 1.05s 0.8s cubic-bezier(0.4, 0.1, 0.3, 1) forwards;
+}

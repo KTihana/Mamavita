@@ -29,6 +29,7 @@ import {
 } from './services/updates';
 import { BottomNav } from './components/BottomNav';
 import { HomeTab } from './components/HomeTab';
+import { SplashScreen } from './components/SplashScreen';
 import type { UpdateStatus } from './components/SettingsTab';
 
 const NutritionTab = lazy(() => import('./components/NutritionTab').then((m) => ({ default: m.NutritionTab })));
@@ -53,6 +54,7 @@ function loadNotified(): Record<string, true> {
 
 export default function App() {
   const [data, setData] = useState<MamavitaData>(() => loadData());
+  const [showSplash, setShowSplash] = useState(true);
   const [tab, setTab] = useState<ActiveTab>('danas');
   const [dateKey, setDateKey] = useState<string>(getTodayKey());
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -358,6 +360,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex justify-center">
+      {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
       <main className="w-full max-w-[480px] px-4 pt-[max(12px,env(safe-area-inset-top))]">
         {tab === 'danas' && (
           <HomeTab
