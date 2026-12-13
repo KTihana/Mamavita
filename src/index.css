@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --ink: #14281c;
+    --mut: #6b7b70;
+    --line: rgba(20, 40, 28, 0.08);
+    --lime: #e4f2c3;
+    --lime2: #d3eba5;
+    --gd: #2f6b2a;
+    --blue: #2f9bf0;
+    --sh: 0 1px 2px rgba(20, 40, 28, 0.04), 0 8px 24px rgba(20, 40, 28, 0.06);
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #f4f6f1;
+    color: #14281c;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-gutter: stable;
+    overflow-y: scroll;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html.large-text {
+    font-size: 18px;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    background: linear-gradient(180deg, #e8f4cd 0px, #f4f6f1 280px) #f4f6f1;
+    background-repeat: no-repeat;
+    color: #14281c;
+    overscroll-behavior-y: contain;
+  }
+}
+
+.fresh-card {
+  background: #ffffff;
+  border-radius: 28px;
+  box-shadow: 0 1px 2px rgba(20, 40, 28, 0.04), 0 8px 24px rgba(20, 40, 28, 0.06);
+}
+
+.fresh-hero {
+  background: linear-gradient(160deg, #e4f2c3 0%, #d3eba5 100%);
+  border-radius: 32px;
+  box-shadow: 0 14px 34px rgba(110, 160, 50, 0.2);
+}
+
+.fresh-icon-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(20, 40, 28, 0.04), 0 8px 24px rgba(20, 40, 28, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.fresh-btn-primary {
+  background: #14281c;
+  color: #ffffff;
+  border-radius: 9999px;
+  box-shadow: 0 8px 18px rgba(20, 40, 28, 0.25);
+}
+
+.fresh-btn-white {
+  background: #ffffff;
+  color: #14281c;
+  border-radius: 9999px;
+  box-shadow: 0 1px 2px rgba(20, 40, 28, 0.04), 0 8px 24px rgba(20, 40, 28, 0.06);
+}
+
+@keyframes freshPulse {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+.scanner-pulse {
+  animation: freshPulse 1.8s ease-in-out infinite;
+}
+
+.scanner-pulse-delay {
+  animation: freshPulse 1.8s ease-in-out 0.9s infinite;
+}
+
+.safe-bottom {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}

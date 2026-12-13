@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mamavita</string>
+    <string name="title_activity_main">Mamavita</string>
+    <string name="package_name">hr.mamavita.app</string>
+    <string name="custom_url_scheme">hr.mamavita.app</string>
+</resources>

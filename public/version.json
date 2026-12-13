@@ -1,0 +1,10 @@
+{
+  "version": "1.3.0",
+  "releaseDate": "2026-12-13",
+  "notes": [
+    "Aplikacija je gotovo upola lakša (uklonjena teška barkod biblioteka i pohrana slika)",
+    "Moj dan na početnom ekranu: pisanje dnevnika i glasovni unos na hrvatskom",
+    "Popijene tablete i suplementi automatski se zbrajaju u Vitamine i minerale",
+    "Njega i fitness: koraci (s brojačem), vježbe, težina i tjelesne mjere"
+  ]
+}

@@ -1,0 +1,833 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Camera,
+  Barcode,
+  FileText,
+  Search,
+  Trash2,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  X,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
+import {
+  FoodProduct,
+  MamavitaData,
+  MealEntry,
+  MealType,
+  MEAL_TYPE_LABELS,
+  MICRONUTRIENT_DEFS,
+  ScannerMode,
+} from '../types';
+import {
+  formatCroatianDate,
+  formatCroatianHeaderDate,
+  getDailyMeta,
+  getTakenPillMicros,
+  scaleMicros,
+  shiftDateKey,
+  sumMicros,
+} from '../services/storage';
+import { CROATIAN_FOODS } from '../data/croatianFoods';
+import { searchOpenFoodFactsHr } from '../services/openFoodFacts';
+import { CalorieChart } from './CalorieChart';
+import { WaterCard } from './WaterCard';
+import { BrazilNutCard } from './BrazilNutCard';
+import { DraggableItem, DraggableStack } from './DraggableStack';
+
+interface NutritionTabProps {
+  data: MamavitaData;
+  dateKey: string;
+  onChangeDate: (newDate: string) => void;
+  onOpenScanner: (mode: ScannerMode, mealType?: MealType) => void;
+  onAddMeal: (meal: Omit<MealEntry, 'id' | 'createdAt'>, saveProduct?: FoodProduct) => void;
+  onDeleteMeal: (mealId: string) => void;
+  onChangeWater: (delta: number) => void;
+  onToggleBrazilNut: () => void;
+  onSetBrazilNutCount: (count: number) => void;
+  onReorderCards: (newOrder: string[]) => void;
+}
+
+const DEFAULT_NUTRITION_ORDER = ['chart', 'macros', 'tiles', 'water', 'nut', 'vitamins', 'meals'];
+
+function fmtHr(n: number): string {
+  return Math.round(n).toLocaleString('hr-HR');
+}
+
+export const NutritionTab: React.FC<NutritionTabProps> = ({
+  data,
+  dateKey,
+  onChangeDate,
+  onOpenScanner,
+  onAddMeal,
+  onDeleteMeal,
+  onChangeWater,
+  onToggleBrazilNut,
+  onReorderCards,
+}) => {
+  const { settings } = data;
+  const meta = getDailyMeta(data, dateKey);
+
+  const [chartMode, setChartMode] = useState<'week' | 'month'>('week');
+  const [showVitamins, setShowVitamins] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMealType, setSearchMealType] = useState<MealType>('rucak');
+  const [query, setQuery] = useState('');
+  const [onlineResults, setOnlineResults] = useState<FoodProduct[]>([]);
+  const [searchingOnline, setSearchingOnline] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(null);
+  const [selectedGrams, setSelectedGrams] = useState(100);
+  const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
+
+  const todayMeals = useMemo(
+    () => data.meals.filter((m) => m.date === dateKey),
+    [data.meals, dateKey]
+  );
+
+  const totalKcal = todayMeals.reduce((acc, m) => acc + m.calories, 0);
+  const totalProtein = Math.round(todayMeals.reduce((acc, m) => acc + m.protein, 0));
+  const totalCarbs = Math.round(todayMeals.reduce((acc, m) => acc + m.carbs, 0));
+  const totalFat = Math.round(todayMeals.reduce((acc, m) => acc + m.fat, 0));
+  const totalFiber = Math.round(todayMeals.reduce((acc, m) => acc + m.fiber, 0));
+
+  const dailyMicros = useMemo(
+    () =>
+      sumMicros(
+        [...todayMeals.map((m) => m.micros), ...getTakenPillMicros(data, dateKey)],
+        meta.brazilNutDone,
+        1
+      ),
+    [todayMeals, data, dateKey, meta.brazilNutDone]
+  );
+
+  const allLocalFoods = useMemo(
+    () => [...data.customProducts, ...CROATIAN_FOODS],
+    [data.customProducts]
+  );
+
+  const filteredLocalFoods = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allLocalFoods.slice(0, 20);
+    return allLocalFoods.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        (f.brand && f.brand.toLowerCase().includes(q)) ||
+        f.category.toLowerCase().includes(q)
+    );
+  }, [allLocalFoods, query]);
+
+  async function handleSearchOnline() {
+    if (query.trim().length < 2) return;
+    setSearchingOnline(true);
+    try {
+      const res = await searchOpenFoodFactsHr(query);
+      setOnlineResults(res);
+    } finally {
+      setSearchingOnline(false);
+    }
+  }
+
+  function openSearchFor(mt: MealType) {
+    setSearchMealType(mt);
+    setSelectedProduct(null);
+    setOnlineResults([]);
+    setQuery('');
+    setSearchOpen(true);
+  }
+
+  function confirmAddSelectedProduct() {
+    if (!selectedProduct) return;
+    const f = selectedGrams / 100;
+    onAddMeal(
+      {
+        date: dateKey,
+        mealType: searchMealType,
+        name: selectedProduct.name,
+        brand: selectedProduct.brand,
+        grams: selectedGrams,
+        calories: Math.round(selectedProduct.calories * f),
+        protein: Math.round(selectedProduct.protein * f * 10) / 10,
+        carbs: Math.round(selectedProduct.carbs * f * 10) / 10,
+        fat: Math.round(selectedProduct.fat * f * 10) / 10,
+        fiber: Math.round(selectedProduct.fiber * f * 10) / 10,
+        micros: scaleMicros(selectedProduct.micros, f),
+        ingredientsText: selectedProduct.ingredientsText,
+      },
+      selectedProduct.source === 'openfoodfacts' ? selectedProduct : undefined
+    );
+    setSearchOpen(false);
+    setSelectedProduct(null);
+  }
+
+  const macros = [
+    { label: 'Proteini', val: totalProtein, goal: settings.dailyProteinGoal, color: '#3f8a2a' },
+    { label: 'Ugljikoh.', val: totalCarbs, goal: settings.dailyCarbsGoal, color: '#e8a317' },
+    { label: 'Masti', val: totalFat, goal: settings.dailyFatGoal, color: '#ef7b5b' },
+    { label: 'Vlakna', val: totalFiber, goal: 25, color: '#2eaa94' },
+  ];
+
+  const cards: DraggableItem[] = [
+    {
+      id: 'chart',
+      content: (
+        <div className="fresh-card p-[18px]">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[17px] font-extrabold tracking-[-0.015em] text-[#14281c]">
+              Kalorije po danima
+            </h3>
+            <div className="inline-grid grid-cols-2 bg-[#e9eee4] rounded-full p-1">
+              {(['week', 'month'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setChartMode(m)}
+                  className={`px-3.5 py-1.5 rounded-full text-[13px] font-extrabold transition-all ${
+                    chartMode === m
+                      ? 'bg-white text-[#14281c] shadow-[0_2px_8px_rgba(20,40,28,0.1)]'
+                      : 'text-[#6b7b70]'
+                  }`}
+                >
+                  {m === 'week' ? 'Tjedan' : 'Mjesec'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <CalorieChart meals={data.meals} goal={settings.dailyCalorieGoal} mode={chartMode} />
+        </div>
+      ),
+    },
+    {
+      id: 'macros',
+      content: (
+        <div className="fresh-card p-[18px]">
+          <div className="flex items-center justify-between mb-3.5">
+            <h3 className="text-[17px] font-extrabold tracking-[-0.015em] text-[#14281c]">
+              Makronutrijenti danas
+            </h3>
+            <span className="text-[12.5px] font-semibold text-[#6b7b70]">{fmtHr(totalKcal)} kcal</span>
+          </div>
+          <div className="flex flex-col gap-3.5">
+            {macros.map((m) => (
+              <div key={m.label}>
+                <div className="flex items-center justify-between text-[13px] font-bold">
+                  <span className="text-[#14281c]">{m.label}</span>
+                  <span className="text-[#14281c]">
+                    {m.val}
+                    <small className="font-semibold text-[#6b7b70] text-[12px]"> / {m.goal} g</small>
+                  </span>
+                </div>
+                <div className="h-[6px] rounded-full bg-[#eef2ea] mt-1.5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${Math.min(100, (m.val / Math.max(1, m.goal)) * 100)}%`,
+                      backgroundColor: m.color,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'tiles',
+      content: (
+        <div className="grid grid-cols-4 gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenScanner('meal')}
+            className="fresh-card !rounded-[22px] py-3.5 px-1 flex flex-col items-center gap-2 text-[11.5px] font-bold text-[#14281c] active:scale-95 transition-transform"
+          >
+            <div className="w-[38px] h-[38px] rounded-[13px] bg-[#d3eba5] text-[#2f6b2a] flex items-center justify-center">
+              <Camera className="w-5 h-5" strokeWidth={1.9} />
+            </div>
+            Obrok
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenScanner('barcode')}
+            className="fresh-card !rounded-[22px] py-3.5 px-1 flex flex-col items-center gap-2 text-[11.5px] font-bold text-[#14281c] active:scale-95 transition-transform"
+          >
+            <div className="w-[38px] h-[38px] rounded-[13px] bg-[#f0eee4] text-[#14281c] flex items-center justify-center">
+              <Barcode className="w-5 h-5" strokeWidth={1.9} />
+            </div>
+            Barkod
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenScanner('label')}
+            className="fresh-card !rounded-[22px] py-3.5 px-1 flex flex-col items-center gap-2 text-[11.5px] font-bold text-[#14281c] active:scale-95 transition-transform"
+          >
+            <div className="w-[38px] h-[38px] rounded-[13px] bg-[#f0eee4] text-[#14281c] flex items-center justify-center">
+              <FileText className="w-5 h-5" strokeWidth={1.9} />
+            </div>
+            Deklar.
+          </button>
+          <button
+            type="button"
+            onClick={() => openSearchFor('rucak')}
+            className="fresh-card !rounded-[22px] py-3.5 px-1 flex flex-col items-center gap-2 text-[11.5px] font-bold text-[#14281c] active:scale-95 transition-transform"
+          >
+            <div className="w-[38px] h-[38px] rounded-[13px] bg-[#f0eee4] text-[#14281c] flex items-center justify-center">
+              <Search className="w-5 h-5" strokeWidth={1.9} />
+            </div>
+            Traži
+          </button>
+        </div>
+      ),
+    },
+    {
+      id: 'water',
+      content: (
+        <WaterCard
+          glasses={meta.waterGlasses}
+          goal={settings.dailyWaterGoal}
+          onChangeWater={onChangeWater}
+        />
+      ),
+    },
+    {
+      id: 'nut',
+      content: <BrazilNutCard done={meta.brazilNutDone} onToggle={onToggleBrazilNut} />,
+    },
+    {
+      id: 'vitamins',
+      content: (
+        <div className="fresh-card p-[18px]">
+          <button
+            type="button"
+            onClick={() => setShowVitamins(!showVitamins)}
+            className="w-full flex items-center justify-between"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-[40px] h-[40px] rounded-[14px] bg-[#e4f2c3] text-[#2f6b2a] flex items-center justify-center">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <h3 className="text-[16px] font-extrabold text-[#14281c]">Vitamini i minerali</h3>
+                <p className="text-[12px] font-semibold text-[#6b7b70]">
+                  Iz obroka, popijenih tableta i oraha
+                </p>
+              </div>
+            </div>
+            {showVitamins ? (
+              <ChevronUp className="w-5 h-5 text-[#6b7b70]" />
+            ) : (
+              <ChevronDown className="w-5 h-5 text-[#6b7b70]" />
+            )}
+          </button>
+
+          {showVitamins && (
+            <div className="mt-4 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                {MICRONUTRIENT_DEFS.map((def) => {
+                  const val = dailyMicros[def.key] || 0;
+                  const pct = Math.min(100, Math.round((val / def.dailyGoal) * 100));
+                  return (
+                    <div
+                      key={def.key}
+                      className={`rounded-2xl p-2.5 ${
+                        val > 0 ? 'bg-[#f4f7f0]' : 'bg-[#f8f9f7] opacity-70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-[#14281c] truncate">
+                          {def.emoji} {def.label}
+                        </span>
+                        <span className="font-extrabold text-[#2f6b2a] ml-1">{pct}%</span>
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#6b7b70] mt-0.5">
+                        {val} / {def.dailyGoal} {def.unit}
+                      </div>
+                      <div className="w-full h-1.5 bg-[#e5ebe0] rounded-full mt-1.5 overflow-hidden">
+                        <div
+                          className="h-full bg-[#3f8a2a] rounded-full transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {dailyMicros.extra && dailyMicros.extra.length > 0 && (
+                <div className="pt-2 border-t border-[#14281c]/8">
+                  <p className="text-xs font-bold text-[#6b7b70] mb-1.5">
+                    Dodatni vitamini i minerali s deklaracija:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dailyMicros.extra.map((ex, i) => (
+                      <span
+                        key={i}
+                        className="px-2.5 py-1 rounded-full bg-[#e4f2c3] text-xs font-bold text-[#2f6b2a]"
+                      >
+                        {ex.name}: {ex.amount}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'meals',
+      content: (
+        <div className="fresh-card p-[18px]">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-[17px] font-extrabold tracking-[-0.015em] text-[#14281c]">
+              Današnji obroci
+            </h3>
+            <span className="text-[12.5px] font-semibold text-[#6b7b70]">{fmtHr(totalKcal)} kcal</span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 mb-3">
+            {(Object.keys(MEAL_TYPE_LABELS) as MealType[]).map((mt) => (
+              <button
+                key={mt}
+                type="button"
+                onClick={() => openSearchFor(mt)}
+                className="py-2 px-1 rounded-full bg-[#f4f7f0] hover:bg-[#e4f2c3] text-[11.5px] font-bold text-[#14281c] flex items-center justify-center gap-1 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#2f6b2a]" />
+                {MEAL_TYPE_LABELS[mt].label}
+              </button>
+            ))}
+          </div>
+
+          {todayMeals.length === 0 ? (
+            <p className="text-[13px] font-medium text-[#6b7b70] py-3 text-center">
+              Još nema unesenih obroka za ovaj dan.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#14281c]/8">
+              {todayMeals
+                .slice()
+                .reverse()
+                .map((item) => {
+                  const isExpanded = expandedMealId === item.id;
+                  const itemMicros = MICRONUTRIENT_DEFS.filter(
+                    (d) => (item.micros?.[d.key] || 0) > 0
+                  );
+                  const pctGoal = Math.round((item.calories / Math.max(1, settings.dailyCalorieGoal)) * 100);
+                  return (
+                    <div key={item.id} className="py-3 first:pt-1 last:pb-0">
+                      <div className="grid grid-cols-[46px_1fr_auto] gap-3 items-center">
+                        <div
+                          className="w-[46px] h-[46px] rounded-full shrink-0"
+                          style={{
+                            background: 'conic-gradient(#b9e36a 0 38%, #ffb86b 0 68%, #7fb069 0)',
+                            boxShadow: 'inset 0 0 0 10px #fff, 0 0 0 1px rgba(20,40,28,0.08)',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setExpandedMealId(isExpanded ? null : item.id)}
+                          className="text-left min-w-0"
+                        >
+                          <b className="block text-[15px] font-extrabold text-[#14281c] truncate">
+                            {item.name}
+                          </b>
+                          <small className="block text-[12px] font-semibold text-[#6b7b70]">
+                            {MEAL_TYPE_LABELS[item.mealType].label} · P {item.protein} · U {item.carbs} · M {item.fat} g
+                          </small>
+                        </button>
+                        <div className="flex items-center gap-2">
+                          <div className="text-right">
+                            <div className="text-[19px] font-extrabold tracking-[-0.02em] leading-none text-[#14281c]">
+                              {fmtHr(item.calories)}
+                            </div>
+                            <small className="block text-[11px] font-semibold text-[#6b7b70] mt-0.5">
+                              {pctGoal}% cilja
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteMeal(item.id)}
+                            className="w-8 h-8 rounded-full text-[#6b7b70] hover:text-red-600 hover:bg-red-50 flex items-center justify-center"
+                            aria-label="Obriši obrok"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isExpanded &&
+                        (itemMicros.length > 0 || (item.micros?.extra?.length || 0) > 0 || item.ingredientsText) && (
+                          <div className="mt-2.5 pl-[58px] space-y-1.5">
+                            {item.ingredientsText && (
+                              <p className="text-[11.5px] text-[#6b7b70]">
+                                <strong>Sastojci:</strong> {item.ingredientsText}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-1">
+                              {itemMicros.map((d) => (
+                                <span
+                                  key={d.key}
+                                  className="px-2 py-0.5 rounded-full bg-[#f4f7f0] text-[11px] font-semibold text-[#14281c]"
+                                >
+                                  {d.emoji} {d.label}: {item.micros?.[d.key]} {d.unit}
+                                </span>
+                              ))}
+                              {item.micros?.extra?.map((ex, i) => (
+                                <span
+                                  key={i}
+                                  className="px-2 py-0.5 rounded-full bg-[#e4f2c3] text-[11px] font-semibold text-[#2f6b2a]"
+                                >
+                                  ✨ {ex.name}: {ex.amount}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-3.5 pb-28 pt-3">
+      {/* Fresh Header */}
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="flex-1 min-w-0">
+          <div className="text-[12.5px] font-semibold text-[#6b7b70]">
+            {formatCroatianHeaderDate(dateKey)}
+          </div>
+          <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-[1.15] text-[#14281c]">
+            Prehrana
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-white rounded-full px-1.5 py-1 shadow-[0_1px_2px_rgba(20,40,28,.04),0_8px_24px_rgba(20,40,28,.06)]">
+            <button
+              type="button"
+              onClick={() => onChangeDate(shiftDateKey(dateKey, -1))}
+              className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[#f4f6f1]"
+              aria-label="Prethodni dan"
+            >
+              <ChevronLeft className="w-4 h-4 text-[#14281c]" />
+            </button>
+            <span className="text-[11.5px] font-bold px-1.5 text-[#14281c]">
+              {formatCroatianDate(dateKey)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeDate(shiftDateKey(dateKey, 1))}
+              className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[#f4f6f1]"
+              aria-label="Sljedeći dan"
+            >
+              <ChevronRight className="w-4 h-4 text-[#14281c]" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenScanner('meal')}
+            className="fresh-icon-btn text-[#14281c] active:scale-95 transition-transform"
+            aria-label="Slikaj obrok"
+          >
+            <Camera className="w-[21px] h-[21px]" strokeWidth={1.9} />
+          </button>
+        </div>
+      </div>
+
+      {/* Draggable Cards (Hold & Drag to reorder) */}
+      <DraggableStack
+        items={cards}
+        order={settings.nutritionCardOrder || DEFAULT_NUTRITION_ORDER}
+        onReorder={onReorderCards}
+      />
+
+      {/* === CROATIAN FOOD SEARCH MODAL === */}
+      {searchOpen && (
+        <div className="fixed inset-0 z-50 bg-[#14281c]/50 backdrop-blur-xs flex items-end sm:items-center justify-center">
+          <div className="w-full max-w-[480px] max-h-[90vh] bg-[#f4f6f1] rounded-t-[34px] sm:rounded-[34px] flex flex-col overflow-hidden shadow-2xl">
+            <div className="bg-white px-5 pt-4 pb-3 border-b border-[#14281c]/8 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#14281c]">
+                  Dodaj u {MEAL_TYPE_LABELS[searchMealType].label}
+                </h2>
+                <p className="text-xs font-semibold text-[#6b7b70]">Hrvatska baza namirnica i jela</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                className="w-10 h-10 rounded-full bg-[#f4f6f1] flex items-center justify-center text-[#14281c]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {!selectedProduct ? (
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {/* Quick Photo / Barcode / Label buttons right inside Doručak/Ručak/Večera/Međuobrok */}
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      onOpenScanner('meal', searchMealType);
+                    }}
+                    className="py-3 px-2 rounded-2xl bg-[#14281c] text-white font-extrabold text-xs flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
+                  >
+                    <Camera className="w-4 h-4" />
+                    Slikaj obrok
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      onOpenScanner('barcode', searchMealType);
+                    }}
+                    className="py-3 px-2 rounded-2xl bg-[#e4f2c3] text-[#2f6b2a] font-extrabold text-xs flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
+                  >
+                    <Barcode className="w-4 h-4" />
+                    Skeniraj barkod
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      onOpenScanner('label', searchMealType);
+                    }}
+                    className="py-3 px-2 rounded-2xl bg-white text-[#14281c] font-extrabold text-xs flex flex-col items-center gap-1.5 shadow-2xs active:scale-95 transition-transform"
+                  >
+                    <FileText className="w-4 h-4" />
+                    Deklaracija
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#6b7b70] absolute left-4 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Traži npr. sarma, jogurt, jabuka, Dukat..."
+                    className="w-full pl-11 pr-4 py-3.5 rounded-full bg-white text-sm font-semibold outline-none shadow-xs focus:ring-2 focus:ring-[#3f8a2a]"
+                    autoFocus
+                  />
+                </div>
+
+                {query.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={handleSearchOnline}
+                    disabled={searchingOnline}
+                    className="w-full py-3 px-4 rounded-full bg-[#e4f2c3] text-[#2f6b2a] font-bold text-xs flex items-center justify-center gap-2"
+                  >
+                    {searchingOnline ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Search className="w-4 h-4" />
+                    )}
+                    Pretraži i online hrvatsku bazu (Open Food Facts) za "{query}"
+                  </button>
+                )}
+
+                {onlineResults.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-extrabold text-[#2f6b2a] px-1">
+                      Online hrvatski proizvodi ({onlineResults.length})
+                    </p>
+                    {onlineResults.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProduct(p);
+                          setSelectedGrams(p.servingSizeG || 100);
+                        }}
+                        className="w-full fresh-card !rounded-[20px] p-3.5 text-left flex items-center justify-between"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="font-bold text-sm text-[#14281c] truncate">{p.name}</p>
+                          <p className="text-xs text-[#6b7b70]">
+                            {p.brand ? `${p.brand} · ` : ''}{p.calories} kcal / 100 g
+                          </p>
+                        </div>
+                        <Plus className="w-5 h-5 text-[#2f6b2a] shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-xs font-extrabold text-[#6b7b70] px-1">
+                    Hrvatska baza i tvoji proizvodi ({filteredLocalFoods.length})
+                  </p>
+                  {filteredLocalFoods.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedProduct(p);
+                        setSelectedGrams(p.servingSizeG || 100);
+                      }}
+                      className="w-full fresh-card !rounded-[20px] p-3.5 text-left flex items-center justify-between active:scale-[0.99] transition-transform"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <p className="font-bold text-sm text-[#14281c] truncate">{p.name}</p>
+                        <p className="text-xs text-[#6b7b70]">
+                          {p.brand ? `${p.brand} · ` : ''}
+                          {p.servingLabel} ≈ {Math.round((p.calories * p.servingSizeG) / 100)} kcal
+                        </p>
+                      </div>
+                      <Plus className="w-5 h-5 text-[#2f6b2a] shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                <div className="fresh-card p-5 space-y-4">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct(null)}
+                      className="text-xs font-bold text-[#2f6b2a] mb-1"
+                    >
+                      ← Natrag na pretragu
+                    </button>
+                    <h3 className="text-lg font-extrabold text-[#14281c]">{selectedProduct.name}</h3>
+                    {selectedProduct.brand && (
+                      <p className="text-xs text-[#6b7b70]">{selectedProduct.brand}</p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGrams(selectedProduct.servingSizeG)}
+                      className="px-3.5 py-1.5 rounded-full bg-[#e4f2c3] text-xs font-bold text-[#2f6b2a]"
+                    >
+                      {selectedProduct.servingLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGrams(100)}
+                      className="px-3.5 py-1.5 rounded-full bg-[#f4f6f1] text-xs font-bold"
+                    >
+                      100 g
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGrams(selectedProduct.servingSizeG * 2)}
+                      className="px-3.5 py-1.5 rounded-full bg-[#f4f6f1] text-xs font-bold"
+                    >
+                      2x porcija
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-[#f4f6f1] rounded-2xl p-3">
+                    <span className="text-sm font-bold">Količina (g):</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGrams(Math.max(5, selectedGrams - 15))}
+                        className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        value={selectedGrams}
+                        onChange={(e) => setSelectedGrams(Math.max(1, Number(e.target.value) || 0))}
+                        className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGrams(selectedGrams + 15)}
+                        className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const f = selectedGrams / 100;
+                    const scaled = scaleMicros(selectedProduct.micros, f);
+                    const activeMicros = MICRONUTRIENT_DEFS.filter((d) => (scaled[d.key] || 0) > 0);
+                    return (
+                      <>
+                        <div className="grid grid-cols-4 gap-2 text-center">
+                          <div className="bg-[#e4f2c3] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold text-[#14281c]">
+                              {Math.round(selectedProduct.calories * f)}
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#2f6b2a]">kcal</div>
+                          </div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold">
+                              {Math.round(selectedProduct.protein * f)}g
+                            </div>
+                            <div className="text-[11px] text-[#6b7b70]">Proteini</div>
+                          </div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold">
+                              {Math.round(selectedProduct.carbs * f)}g
+                            </div>
+                            <div className="text-[11px] text-[#6b7b70]">Ugljikoh.</div>
+                          </div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold">
+                              {Math.round(selectedProduct.fat * f)}g
+                            </div>
+                            <div className="text-[11px] text-[#6b7b70]">Masti</div>
+                          </div>
+                        </div>
+
+                        {activeMicros.length > 0 && (
+                          <div className="bg-[#f4f7f0] rounded-2xl p-3 space-y-1.5">
+                            <p className="text-xs font-bold text-[#2f6b2a]">
+                              Vitamini i minerali u ovoj porciji:
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {activeMicros.map((d) => (
+                                <span
+                                  key={d.key}
+                                  className="px-2.5 py-1 rounded-full bg-white text-xs font-semibold"
+                                >
+                                  {d.emoji} {d.label}: {scaled[d.key]} {d.unit}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  <button
+                    type="button"
+                    onClick={confirmAddSelectedProduct}
+                    className="fresh-btn-primary w-full h-[52px] font-extrabold text-[15px] flex items-center justify-center gap-2"
+                  >
+                    <Check className="w-5 h-5" />
+                    Dodaj u {MEAL_TYPE_LABELS[searchMealType].label}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
