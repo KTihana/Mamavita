@@ -1,4 +1,11 @@
 apply plugin: 'com.android.application'
+import groovy.json.JsonSlurper
+
+def pkgFile = file('../../package.json')
+def pkgJson = new JsonSlurper().parseText(pkgFile.text)
+def verParts = pkgJson.version.toString().tokenize('.').collect { it.toInteger() }
+def appVersionCode = (verParts[0] ?: 1) * 10000 + (verParts[1] ?: 0) * 100 + (verParts[2] ?: 0)
+def appVersionName = pkgJson.version.toString()
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
@@ -13,8 +20,9 @@ android {
     defaultConfig {
         applicationId "hr.mamavita.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,9 +30,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("MAMAVITA_KEYSTORE_PATH")
+            def ksPass = System.getenv("MAMAVITA_KEYSTORE_PASS")
+            if (ksPath && ksPass) {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias "mamavita"
+                keyPassword ksPass
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
+            if (System.getenv("MAMAVITA_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

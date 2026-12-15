@@ -1,8 +1,8 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "releaseDate": "2026-12-15",
   "notes": [
-    "Automatski odabir aktivnog Gemini AI modela (rješava Greška AI servisa)",
-    "Dodan gumb Testiraj ključ u Postavkama"
+    "Stalni potpis APK paketa — buduća ažuriranja instaliraju se izravno bez brisanja aplikacije",
+    "Automatski odabir aktivnog Gemini AI modela + Testiraj ključ u Postavkama"
   ]
 }
