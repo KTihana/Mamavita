@@ -1,8 +1,8 @@
 {
-  "version": "1.4.0",
-  "releaseDate": "2026-12-13",
+  "version": "1.4.1",
+  "releaseDate": "2026-12-15",
   "notes": [
-    "Nova ikona aplikacije (list i srce)",
-    "Novi animirani početni ekran učitavanja"
+    "Automatski odabir aktivnog Gemini AI modela (rješava Greška AI servisa)",
+    "Dodan gumb Testiraj ključ u Postavkama"
   ]
 }

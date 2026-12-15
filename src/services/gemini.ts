@@ -1,6 +1,7 @@
 import { MicroNutrients, PillForm, PillTimeSlot, SkincareCategory, SkincareRoutineSlot } from '../types';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const PREFERRED_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+let cachedWorkingModel: string | null = null;
 
 export function compressImageFile(file: File, maxDim = 1024, quality = 0.8): Promise<{ base64: string; dataUrl: string }> {
   return new Promise((resolve, reject) => {
@@ -39,59 +40,140 @@ export function compressImageFile(file: File, maxDim = 1024, quality = 0.8): Pro
   });
 }
 
-async function callGeminiVision<T>(base64Image: string, prompt: string, apiKey: string): Promise<T> {
+function resolveApiKey(apiKey: string): string {
   const key = apiKey.trim() || (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) || '';
-  if (!key) {
-    throw new Error('MISSING_API_KEY');
+  if (!key) throw new Error('MISSING_API_KEY');
+  return key;
+}
+
+async function discoverAvailableModels(key: string): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const models = (data.models || []) as { name?: string; supportedGenerationMethods?: string[] }[];
+    const valid = models
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && m.name)
+      .map((m) => String(m.name).replace(/^models\//, ''));
+
+    // Prefer flash / lightweight models first
+    return valid.sort((a, b) => {
+      const score = (s: string) =>
+        s.includes('flash') && !s.includes('thinking') && !s.includes('8b') ? 0 : s.includes('flash') ? 1 : 2;
+      return score(a) - score(b);
+    });
+  } catch {
+    return [];
   }
+}
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
-  const body = {
-    contents: [
-      {
-        parts: [
-          { text: prompt },
-          {
-            inline_data: {
-              mime_type: 'image/jpeg',
-              data: base64Image,
-            },
-          },
-        ],
-      },
-    ],
-    generationConfig: {
-      responseMimeType: 'application/json',
-      temperature: 0.2,
-    },
-  };
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    if (res.status === 400 || res.status === 401 || res.status === 403) {
-      throw new Error('Neispravan Gemini API ključ. Provjerite ključ u Postavkama.');
-    }
-    throw new Error(`Greška AI servisa (${res.status}). ${errText.slice(0, 120)}`);
-  }
-
-  const json = await res.json();
-  const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  if (!text) {
-    throw new Error('AI nije vratio odgovor. Pokušajte s jasnijom fotografijom.');
-  }
-
+function parseJsonResponse<T>(text: string): T {
   try {
     return JSON.parse(text) as T;
   } catch {
     const cleaned = text.replace(/```json|```/g, '').trim();
-    return JSON.parse(cleaned) as T;
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    return JSON.parse(match ? match[0] : cleaned) as T;
   }
+}
+
+async function callGemini<T>(
+  parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }>,
+  apiKey: string
+): Promise<T> {
+  const key = resolveApiKey(apiKey);
+  const tried = new Set<string>();
+  const queue = cachedWorkingModel
+    ? [cachedWorkingModel, ...PREFERRED_MODELS.filter((m) => m !== cachedWorkingModel)]
+    : [...PREFERRED_MODELS];
+
+  let discovered = false;
+  let lastStatus = 0;
+  let lastMessage = '';
+
+  while (queue.length > 0) {
+    const model = queue.shift()!;
+    if (tried.has(model)) continue;
+    tried.add(model);
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+        }),
+      });
+    } catch {
+      throw new Error('Nema internetske veze ili je AI servis nedostupan.');
+    }
+
+    if (res.ok) {
+      cachedWorkingModel = model;
+      const json = await res.json();
+      const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (!text) {
+        throw new Error('AI nije vratio odgovor. Pokušajte s jasnijom fotografijom.');
+      }
+      return parseJsonResponse<T>(text);
+    }
+
+    lastStatus = res.status;
+    const errBody = await res.json().catch(() => null);
+    lastMessage = String(errBody?.error?.message || '');
+
+    // Auth / invalid key -> fail immediately
+    if (res.status === 401 || res.status === 403 || /api key/i.test(lastMessage)) {
+      throw new Error('Neispravan Gemini API ključ. Provjerite ključ u Postavkama.');
+    }
+
+    // Model not found or rate-limited -> discover active models on this key and try next
+    if ((res.status === 404 || res.status === 429) && !discovered) {
+      discovered = true;
+      const liveModels = await discoverAvailableModels(key);
+      for (const lm of liveModels) {
+        if (!tried.has(lm)) queue.push(lm);
+      }
+    }
+  }
+
+  if (lastStatus === 429) {
+    throw new Error('Prekoračeno besplatno ograničenje (429). Pričekajte minutu i pokušajte ponovno.');
+  }
+  throw new Error(`Greška AI servisa (${lastStatus || '?'}): ${lastMessage.slice(0, 140) || 'Nepoznata greška'}`);
+}
+
+export async function testGeminiApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    const key = resolveApiKey(apiKey);
+    const models = await discoverAvailableModels(key);
+    if (models.length === 0) {
+      return { ok: false, message: 'Ključ nije valjan ili nema pristup Gemini modelima.' };
+    }
+    const res = await callGemini<{ ok?: boolean }>([{ text: 'Vrati samo JSON: {"ok": true}' }], key);
+    return {
+      ok: Boolean(res),
+      message: `Ključ radi! Aktivni model: ${cachedWorkingModel || models[0]} ✓`,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Greška pri provjeri ključa.';
+    return { ok: false, message: msg === 'MISSING_API_KEY' ? 'Unesi API ključ.' : msg };
+  }
+}
+
+async function callGeminiVision<T>(base64Image: string, prompt: string, apiKey: string): Promise<T> {
+  return callGemini<T>(
+    [
+      { text: prompt },
+      { inline_data: { mime_type: 'image/jpeg', data: base64Image } },
+    ],
+    apiKey
+  );
 }
 
 export interface MealAnalysisResult {
@@ -195,29 +277,7 @@ Ako je na slici samo popis sastojaka bez tablice kalorija, procijeni realne vrij
 }
 
 async function callGeminiText<T>(prompt: string, apiKey: string): Promise<T> {
-  const key = apiKey.trim() || (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) || '';
-  if (!key) throw new Error('MISSING_API_KEY');
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-    }),
-  });
-
-  if (!res.ok) {
-    if (res.status === 400 || res.status === 401 || res.status === 403) {
-      throw new Error('Neispravan Gemini API ključ. Provjerite ključ u Postavkama.');
-    }
-    throw new Error(`Greška AI servisa (${res.status}).`);
-  }
-  const json = await res.json();
-  const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  if (!text) throw new Error('AI nije vratio odgovor.');
-  return JSON.parse(text.replace(/```json|```/g, '').trim()) as T;
+  return callGemini<T>([{ text: prompt }], apiKey);
 }
 
 export async function analyzeMealText(description: string, apiKey: string): Promise<MealAnalysisResult> {

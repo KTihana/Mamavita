@@ -22,6 +22,7 @@ import {
   requestNotificationPermission,
   sendLocalNotification,
 } from '../services/notifications';
+import { testGeminiApiKey } from '../services/gemini';
 
 export type UpdateStatus = 'idle' | 'checking' | 'up_to_date' | 'available' | 'installing' | 'error';
 
@@ -94,6 +95,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const { settings } = data;
   const [keyDraft, setKeyDraft] = useState(settings.geminiApiKey);
   const [keySaved, setKeySaved] = useState(false);
+  const [keyTestMsg, setKeyTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
   const [notifMsg, setNotifMsg] = useState<string | null>(null);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -336,20 +339,43 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             onClick={() => {
               onUpdateSettings({ geminiApiKey: keyDraft.trim() });
               setKeySaved(true);
+              setKeyTestMsg(null);
             }}
             className="py-3 rounded-xl bg-[#030303] text-white font-bold text-sm flex items-center justify-center gap-1.5"
           >
             <Save className="w-4 h-4" /> {keySaved ? 'Spremljeno ✓' : 'Spremi ključ'}
           </button>
-          <a
-            href="https://aistudio.google.com/app/apikey"
-            target="_blank"
-            rel="noreferrer"
-            className="py-3 rounded-xl bg-[#F3F3F5] font-bold text-sm flex items-center justify-center gap-1.5"
+          <button
+            type="button"
+            disabled={testingKey}
+            onClick={async () => {
+              setTestingKey(true);
+              setKeyTestMsg(null);
+              const trimmed = keyDraft.trim();
+              onUpdateSettings({ geminiApiKey: trimmed });
+              const res = await testGeminiApiKey(trimmed);
+              setKeyTestMsg({ ok: res.ok, text: res.message });
+              setTestingKey(false);
+            }}
+            className="py-3 rounded-xl bg-[#e4f2c3] text-[#2f6b2a] font-bold text-sm flex items-center justify-center gap-1.5 disabled:opacity-60"
           >
-            <ExternalLink className="w-4 h-4" /> Nabavi ključ
-          </a>
+            {testingKey ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            {testingKey ? 'Provjeravam...' : 'Testiraj ključ'}
+          </button>
         </div>
+        {keyTestMsg && (
+          <p className={`text-xs font-bold ${keyTestMsg.ok ? 'text-[#2f6b2a]' : 'text-red-600'}`}>
+            {keyTestMsg.text}
+          </p>
+        )}
+        <a
+          href="https://aistudio.google.com/app/apikey"
+          target="_blank"
+          rel="noreferrer"
+          className="py-2.5 rounded-xl bg-[#F3F3F5] font-bold text-xs flex items-center justify-center gap-1.5"
+        >
+          <ExternalLink className="w-3.5 h-3.5" /> Nabavi besplatni ključ (Google AI Studio)
+        </a>
       </Section>
 
       {/* === BACKUP === */}
