@@ -1,31 +1,43 @@
-# Mamavita 🌿
+<div align="center">
 
-Jednostavna hrvatska aplikacija za praćenje **prehrane**, **tableta i suplemenata**, **njege kože**, **aktivnosti** i **težine**.
+<img src="docs/showcase/logo.png" alt="Mamavita logo" width="116" />
 
-[![Preuzmi Mamavita APK](https://img.shields.io/badge/Preuzmi_Mamavita_APK-Android-3f8a2a?style=for-the-badge&logo=android&logoColor=white)](https://github.com/KTihana/Mamavita/releases/latest/download/Mamavita.apk)
+# Mamavita
 
-> **Kako instalirati na Android mobitel:**
-> 1. Dodirni zeleni gumb **Preuzmi Mamavita APK** iznad.
-> 2. Otvori preuzetu datoteku `Mamavita.apk` i potvrdi instalaciju (*Dopusti iz ovog izvora* ako mobitel pita prvi put).
-> 3. Za buduća ažuriranja otvori **Postavke → Provjeri ažuriranja** izravno unutar aplikacije!
+**Jednostavna, lokalna aplikacija za zdravlje i svakodnevnu rutinu.**<br>
+Prehrana · Vitamini · Tablete · Njega kože · Aktivnost · Težina · AI Skener
+
+<p>
+  <a href="https://github.com/KTihana/Mamavita/releases/latest/download/Mamavita.apk">
+    <img src="https://img.shields.io/badge/Preuzmi-Mamavita.apk_(Android)-2f6b2a?style=for-the-badge&logo=android&logoColor=white" alt="Preuzmi Mamavita.apk za Android" />
+  </a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Lokalno-Podaci_na_uređaju-d3eba5?style=flat-square&labelColor=14281c" alt="Podaci na uređaju" />
+  <img src="https://img.shields.io/badge/Jezik-Hrvatski-d3eba5?style=flat-square&labelColor=14281c" alt="Hrvatski jezik" />
+  <img src="https://img.shields.io/badge/AI_%2B_Barkod-Gemini_%26_Open_Food_Facts-d3eba5?style=flat-square&labelColor=14281c" alt="AI i Barkod" />
+</p>
+
+</div>
 
 ---
 
-## Što sve aplikacija ima
-- **Prehrana:** kalorije, makronutrijenti, vitamini i minerali, unos vode, dnevni brazilski orah, hrvatska baza namirnica, barkod skener (Open Food Facts), AI slikanje obroka i deklaracija.
-- **Moj dan:** dnevnik s glasovnim unosom na hrvatskom (`hr-HR`) i prepoznavanjem obroka iz teksta.
-- **Tablete i suplementi:** dnevna check-lista, točan broj preostalih komada u kutiji, upozorenja kad tablete ponestaju, podsjetnici i automatsko zbrajanje vitamina u Prehranu.
-- **Njega i fitness:** jutarnja/večernja skincare rutina, polica proizvoda, brojač koraka, vježbe, težina i dodatne tjelesne mjere.
-- **Ažuriranja unutar aplikacije:** automatski provjerava najnovije GitHub izdanje i preuzima novi APK jednim dodirom.
+## Unutar Mamavite
 
-## Lokalni razvoj
-```bash
-npm install
-npm run dev
-npm run build
-```
+<p align="center">
+  <img src="docs/showcase/01-danas.png" alt="Danas — Kalorije, Moj dan dnevnik i brzi pregled" width="265" />
+  <img src="docs/showcase/02-prehrana.png" alt="Prehrana — Tjedni i mjesečni grafikon, makroi i vitamini" width="265" />
+  <img src="docs/showcase/03-tablete.png" alt="Tablete — Dnevni popis, zalihe u kutiji i podsjetnici" width="265" />
+  <img src="docs/showcase/04-njega.png" alt="Njega kože — Jutarnja i večernja rutina po koracima" width="265" />
+  <img src="docs/showcase/05-aktivnost.png" alt="Aktivnost — Brojač koraka, hodanje i vježbe" width="265" />
+  <img src="docs/showcase/06-skener.png" alt="Pametni skener — AI kamera za obroke, barkodove, tablete i njegu" width="265" />
+</p>
 
-## Objava nove verzije (automatski APK build)
-1. Povećaj `"version"` u `package.json` (npr. `1.3.0` → `1.4.0`).
-2. `git add . && git commit -m "v1.4.0" && git push`
-3. GitHub Actions automatski izradi novi `Mamavita.apk` i objavi ga u **Releases** — gumb za preuzimanje i in-app ažuriranje odmah pokazuju novu verziju!
+---
+
+## Instalacija na Android
+
+1. Dodirni **Preuzmi Mamavita.apk** iznad (ili otvori [Najnovije izdanje](https://github.com/KTihana/Mamavita/releases/latest)).
+2. Otvori preuzetu `Mamavita.apk` datoteku na Android mobitelu i dodirni **Instaliraj**.
+3. Svi podaci ostaju lokalno na uređaju — nije potrebna prijava niti račun. Za buduća ažuriranja otvori **Postavke → Provjeri ažuriranja** unutar same aplikacije.
