@@ -33,9 +33,11 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
   const [listening, setListening] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
   const [suggestion, setSuggestion] = useState<MealAnalysisResult | null>(null);
   const [suggestedGrams, setSuggestedGrams] = useState(200);
   const [suggestedMealType, setSuggestedMealType] = useState<MealType>(defaultMealTypeForNow);
+  const [showMacroEditors, setShowMacroEditors] = useState(false);
   const sessionRef = useRef<VoiceSession | null>(null);
   const journalTextRef = useRef(journalText);
   journalTextRef.current = journalText;
@@ -71,7 +73,9 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
     if (!text) return;
     setAiLoading(true);
     setStatusMsg(null);
+    setStatusIsError(false);
     setSuggestion(null);
+    setShowMacroEditors(false);
     try {
       const res = await analyzeMealText(text, apiKey);
       setSuggestion(res);
@@ -79,10 +83,11 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
       setSuggestedMealType(defaultMealTypeForNow());
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
+      setStatusIsError(true);
       if (msg === 'MISSING_API_KEY') {
         setStatusMsg('Za procjenu obroka unesi Gemini ključ u Postavkama.');
       } else {
-        setStatusMsg(msg || 'Nije uspjelo prepoznavanje obroka.');
+        setStatusMsg(msg || 'Nije uspjela procjena obroka. Pokušaj ponovno.');
       }
     } finally {
       setAiLoading(false);
@@ -110,6 +115,8 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
     });
 
     setSuggestion(null);
+    setShowMacroEditors(false);
+    setStatusIsError(false);
     onUpdateJournal('');
     setStatusMsg(`Dodano u prehranu: ${suggestion.mealName} (${finalCalories} kcal) ✓`);
   }
@@ -259,68 +266,92 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
               </div>
             </div>
 
-            {/* Calories & Macros (directly editable if anything looks off) */}
-            <div className="grid grid-cols-4 gap-1.5 text-center">
-              <div className="bg-[#e4f2c3] rounded-xl py-1.5 px-1">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  aria-label="Kalorije (kcal)"
-                  value={kcal}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => {
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setSuggestion({ ...suggestion, calories: factor > 0 ? v / factor : v });
-                  }}
-                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-white/75 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
-                />
-                <div className="text-[10px] font-bold text-[#2f6b2a] mt-0.5">kcal ✎</div>
+            {/* Simple prominent Calories box + optional macro editing */}
+            <div className="bg-white rounded-2xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold text-[#6b7b70] block">Procjena kalorija</span>
+                  <span className="text-[11.5px] font-semibold text-[#6b7b70]">
+                    P {protein} g · U {carbs} g · M {fat} g
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 bg-[#e4f2c3] rounded-xl px-2.5 py-1.5">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="Kalorije (kcal)"
+                    value={kcal}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => {
+                      const v = Math.max(0, Number(e.target.value) || 0);
+                      setSuggestion({ ...suggestion, calories: factor > 0 ? v / factor : v });
+                    }}
+                    className="w-16 text-center text-base font-extrabold text-[#14281c] bg-white/85 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                  />
+                  <span className="text-xs font-extrabold text-[#2f6b2a]">kcal ✎</span>
+                </div>
               </div>
-              <div className="bg-white rounded-xl py-1.5 px-1">
-                <input
-                  type="number"
-                  step="0.1"
-                  inputMode="decimal"
-                  aria-label="Proteini (g)"
-                  value={protein}
-                  onChange={(e) => {
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setSuggestion({ ...suggestion, protein: factor > 0 ? v / factor : v });
-                  }}
-                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-[#f4f6f1] rounded-lg py-0.5 outline-none"
-                />
-                <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Proteini</div>
-              </div>
-              <div className="bg-white rounded-xl py-1.5 px-1">
-                <input
-                  type="number"
-                  step="0.1"
-                  inputMode="decimal"
-                  aria-label="Ugljikohidrati (g)"
-                  value={carbs}
-                  onChange={(e) => {
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setSuggestion({ ...suggestion, carbs: factor > 0 ? v / factor : v });
-                  }}
-                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-[#f4f6f1] rounded-lg py-0.5 outline-none"
-                />
-                <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Ugljikoh.</div>
-              </div>
-              <div className="bg-white rounded-xl py-1.5 px-1">
-                <input
-                  type="number"
-                  step="0.1"
-                  inputMode="decimal"
-                  aria-label="Masti (g)"
-                  value={fat}
-                  onChange={(e) => {
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    setSuggestion({ ...suggestion, fat: factor > 0 ? v / factor : v });
-                  }}
-                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-[#f4f6f1] rounded-lg py-0.5 outline-none"
-                />
-                <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Masti</div>
-              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowMacroEditors(!showMacroEditors)}
+                className="text-[11px] font-extrabold text-[#2f6b2a]"
+              >
+                {showMacroEditors ? 'Sakrij uređivanje makroa' : 'Uredi proteine, ugljikohidrate i masti'}
+              </button>
+
+              {showMacroEditors && (
+                <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
+                  <div className="bg-[#f4f6f1] rounded-xl py-1.5 px-1">
+                    <input
+                      type="number"
+                      step="0.1"
+                      inputMode="decimal"
+                      aria-label="Proteini (g)"
+                      value={protein}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const v = Math.max(0, Number(e.target.value) || 0);
+                        setSuggestion({ ...suggestion, protein: factor > 0 ? v / factor : v });
+                      }}
+                      className="w-full text-center text-sm font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                    />
+                    <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Proteini (g)</div>
+                  </div>
+                  <div className="bg-[#f4f6f1] rounded-xl py-1.5 px-1">
+                    <input
+                      type="number"
+                      step="0.1"
+                      inputMode="decimal"
+                      aria-label="Ugljikohidrati (g)"
+                      value={carbs}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const v = Math.max(0, Number(e.target.value) || 0);
+                        setSuggestion({ ...suggestion, carbs: factor > 0 ? v / factor : v });
+                      }}
+                      className="w-full text-center text-sm font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                    />
+                    <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Ugljikoh. (g)</div>
+                  </div>
+                  <div className="bg-[#f4f6f1] rounded-xl py-1.5 px-1">
+                    <input
+                      type="number"
+                      step="0.1"
+                      inputMode="decimal"
+                      aria-label="Masti (g)"
+                      value={fat}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const v = Math.max(0, Number(e.target.value) || 0);
+                        setSuggestion({ ...suggestion, fat: factor > 0 ? v / factor : v });
+                      }}
+                      className="w-full text-center text-sm font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                    />
+                    <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Masti (g)</div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Detected Vitamins & Minerals */}
@@ -368,12 +399,16 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
       })()}
 
       {statusMsg && (
-        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#2f6b2a] bg-[#f4f7f0] rounded-xl px-3 py-2">
+        <div
+          className={`flex items-center justify-between gap-2 text-xs font-bold rounded-xl px-3 py-2 ${
+            statusIsError ? 'bg-amber-50 text-amber-950 border border-amber-200' : 'text-[#2f6b2a] bg-[#f4f7f0]'
+          }`}
+        >
           <span className="flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5 shrink-0" />
+            {!statusIsError && <Check className="w-3.5 h-3.5 shrink-0" />}
             {statusMsg}
           </span>
-          {statusMsg.includes('Postavkama') && (
+          {statusMsg.includes('Postavkama') ? (
             <button
               type="button"
               onClick={onGoToSettings}
@@ -381,7 +416,15 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
             >
               Postavke
             </button>
-          )}
+          ) : statusIsError && journalText.trim().length > 0 ? (
+            <button
+              type="button"
+              onClick={handleEstimateMeal}
+              className="px-2.5 py-1 rounded-full bg-amber-200/70 text-amber-950 font-extrabold shrink-0"
+            >
+              Pokušaj ponovno
+            </button>
+          ) : null}
         </div>
       )}
     </div>

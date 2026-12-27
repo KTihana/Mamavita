@@ -110,7 +110,7 @@ async function callGemini<T>(
         }),
       });
     } catch {
-      throw new Error('Nema internetske veze ili je AI servis nedostupan.');
+      throw new Error('Nema internetske veze. Provjeri Wi-Fi ili mobilne podatke pa pokušaj ponovno.');
     }
 
     if (res.ok) {
@@ -118,7 +118,7 @@ async function callGemini<T>(
       const json = await res.json();
       const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       if (!text) {
-        throw new Error('AI nije vratio odgovor. Pokušajte s jasnijom fotografijom.');
+        throw new Error('Nisam uspjela jasno prepoznati. Pokušaj ponovno s jasnijom slikom ili opisom.');
       }
       return parseJsonResponse<T>(text);
     }
@@ -129,7 +129,7 @@ async function callGemini<T>(
 
     // Auth / invalid key -> fail immediately
     if (res.status === 401 || res.status === 403 || /api key/i.test(lastMessage)) {
-      throw new Error('Neispravan Gemini API ključ. Provjerite ključ u Postavkama.');
+      throw new Error('AI ključ nije ispravan. Otvori Postavke i provjeri Gemini ključ.');
     }
 
     // Model not found or rate-limited -> discover active models on this key and try next
@@ -143,9 +143,12 @@ async function callGemini<T>(
   }
 
   if (lastStatus === 429) {
-    throw new Error('Prekoračeno besplatno ograničenje (429). Pričekajte minutu i pokušajte ponovno.');
+    throw new Error('AI se trenutno malo odmara. Pričekaj pola minute i pokušaj ponovno.');
   }
-  throw new Error(`Greška AI servisa (${lastStatus || '?'}): ${lastMessage.slice(0, 140) || 'Nepoznata greška'}`);
+  if (lastStatus >= 500) {
+    throw new Error('AI servis je privremeno zauzet. Pokušaj ponovno za trenutak.');
+  }
+  throw new Error('Nije uspjelo povezivanje s AI servisom. Provjeri internet i pokušaj ponovno.');
 }
 
 export async function testGeminiApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
@@ -445,6 +448,7 @@ async function callGeminiText<T>(prompt: string, apiKey: string): Promise<T> {
 export async function analyzeMealText(description: string, apiKey: string): Promise<MealAnalysisResult> {
   const prompt = `Ti si stručni nutricionist za hrvatsku aplikaciju Mamavita.
 Korisnica je opisala što je pojela ili popila: "${description}"
+Ako je navela više stvari u jednoj rečenici (npr. "kava s mlijekom i dva kuhana jaja"), zbroji ih sve zajedno u jednu jasnu procjenu i sve ih kratko navedi u mealName.
 Procijeni realnu ukupnu težinu porcije (u gramima ili ml), kalorije, makronutrijente i realne vitamine i minerale ZA CIJELU OPISANU PORCIJU (ne po 100g).
 ${MICROS_UNIT_RULES}
 Vrati ISKLJUČIVO valjani JSON:

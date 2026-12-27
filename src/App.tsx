@@ -21,6 +21,7 @@ import {
 } from './types';
 import { getDailyMeta, getTodayKey, loadData, saveData } from './services/storage';
 import { isNativeStepSyncSupported, subscribePhoneSteps, syncPhoneSteps } from './services/steps';
+import { syncNativePillReminders } from './services/pillReminders';
 import { sendLocalNotification } from './services/notifications';
 import {
   compareVersions,
@@ -66,7 +67,31 @@ export default function App() {
 
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
   const [remoteVersion, setRemoteVersion] = useState<RemoteVersionInfo | null>(null);
+  const [undoToast, setUndoToast] = useState<{ label: string; restore: () => void } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
   const swRegRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
+
+  const showUndo = useCallback((label: string, restore: () => void) => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    setUndoToast({ label, restore });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  const triggerUndo = () => {
+    if (!undoToast) return;
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    const fn = undoToast.restore;
+    setUndoToast(null);
+    fn();
+  };
 
   const {
     needRefresh: [needRefresh],
@@ -173,11 +198,12 @@ export default function App() {
       meals: d.meals.map((m) => (m.id === updated.id ? updated : m)),
     }));
 
-  const deleteMeal = (id: string) =>
+  const deleteMeal = (id: string) => {
+    const removed = dataRef.current.meals.find((m) => m.id === id);
+    if (!removed) return;
     update((d) => {
-      const removed = d.meals.find((m) => m.id === id);
       let dailyMeta = d.dailyMeta;
-      if (removed && removed.id.startsWith('brazil-nut-')) {
+      if (removed.id.startsWith('brazil-nut-')) {
         const key = removed.date;
         dailyMeta = {
           ...d.dailyMeta,
@@ -186,6 +212,21 @@ export default function App() {
       }
       return { ...d, dailyMeta, meals: d.meals.filter((m) => m.id !== id) };
     });
+    showUndo(`Obrisano: ${removed.name}`, () =>
+      update((d) => {
+        let dailyMeta = d.dailyMeta;
+        if (removed.id.startsWith('brazil-nut-')) {
+          const key = removed.date;
+          dailyMeta = {
+            ...d.dailyMeta,
+            [key]: { ...getDailyMeta(d, key), brazilNutDone: true },
+          };
+        }
+        if (d.meals.some((m) => m.id === removed.id)) return d;
+        return { ...d, dailyMeta, meals: [...d.meals, removed] };
+      })
+    );
+  };
 
   const patchMeta = (key: string, patch: Partial<ReturnType<typeof getDailyMeta>>) =>
     update((d) => ({
@@ -244,8 +285,14 @@ export default function App() {
   const addTea = (tea: Omit<TeaItem, 'id' | 'createdAt'>) =>
     update((d) => ({ ...d, teas: [...d.teas, { ...tea, id: uid(), createdAt: Date.now() }] }));
 
-  const deleteTea = (teaId: string) =>
+  const deleteTea = (teaId: string) => {
+    const removed = (dataRef.current.teas || []).find((t) => t.id === teaId);
+    if (!removed) return;
     update((d) => ({ ...d, teas: d.teas.filter((t) => t.id !== teaId) }));
+    showUndo(`Uklonjen čaj: ${removed.name}`, () =>
+      update((d) => (d.teas.some((t) => t.id === removed.id) ? d : { ...d, teas: [...d.teas, removed] }))
+    );
+  };
 
   const drinkTeaForDate = (key: string, tea: TeaItem) =>
     addMeal({
@@ -327,8 +374,16 @@ export default function App() {
   const addExercise = (ex: Omit<ExerciseEntry, 'id' | 'createdAt'>) =>
     update((d) => ({ ...d, exercises: [...d.exercises, { ...ex, id: uid(), createdAt: Date.now() }] }));
 
-  const deleteExercise = (id: string) =>
+  const deleteExercise = (id: string) => {
+    const removed = dataRef.current.exercises.find((e) => e.id === id);
+    if (!removed) return;
     update((d) => ({ ...d, exercises: d.exercises.filter((e) => e.id !== id) }));
+    showUndo(`Obrisano: ${removed.name}`, () =>
+      update((d) =>
+        d.exercises.some((e) => e.id === removed.id) ? d : { ...d, exercises: [...d.exercises, removed] }
+      )
+    );
+  };
 
   const addMeasurement = (m: Omit<BodyMeasurement, 'id' | 'createdAt'>) =>
     update((d) => ({
@@ -336,8 +391,16 @@ export default function App() {
       measurements: [...d.measurements, { ...m, id: uid(), createdAt: Date.now() }],
     }));
 
-  const deleteMeasurement = (id: string) =>
+  const deleteMeasurement = (id: string) => {
+    const removed = dataRef.current.measurements.find((m) => m.id === id);
+    if (!removed) return;
     update((d) => ({ ...d, measurements: d.measurements.filter((m) => m.id !== id) }));
+    showUndo('Obrisano mjerenje težine', () =>
+      update((d) =>
+        d.measurements.some((m) => m.id === removed.id) ? d : { ...d, measurements: [...d.measurements, removed] }
+      )
+    );
+  };
 
   const addBloodPressure = (bp: Omit<BloodPressureEntry, 'id' | 'createdAt'>) =>
     update((d) => ({
@@ -345,11 +408,26 @@ export default function App() {
       bloodPressure: [...(d.bloodPressure || []), { ...bp, id: uid(), createdAt: Date.now() }],
     }));
 
-  const deleteBloodPressure = (id: string) =>
+  const deleteBloodPressure = (id: string) => {
+    const removed = (dataRef.current.bloodPressure || []).find((b) => b.id === id);
+    if (!removed) return;
     update((d) => ({
       ...d,
       bloodPressure: (d.bloodPressure || []).filter((b) => b.id !== id),
     }));
+    showUndo(`Obrisan tlak ${removed.systolic}/${removed.diastolic}`, () =>
+      update((d) =>
+        (d.bloodPressure || []).some((b) => b.id === removed.id)
+          ? d
+          : { ...d, bloodPressure: [...(d.bloodPressure || []), removed] }
+      )
+    );
+  };
+
+  // Sync native Android background pill alarms whenever pills or reminder settings change
+  useEffect(() => {
+    syncNativePillReminders(data);
+  }, [data.settings.notificationsEnabled, data.settings.reminderTimes, data.pills]);
 
   // ---------- Pill reminders (checked every 30s while the app is open / in background) ----------
   const dataRef = useRef(data);
@@ -588,6 +666,22 @@ export default function App() {
           )}
         </Suspense>
       </main>
+
+      {/* 2-second Undo Toast */}
+      {undoToast && (
+        <div className="fixed bottom-[86px] inset-x-0 z-40 flex justify-center px-4 pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-[440px] bg-[#14281c] text-white rounded-full px-4 py-2.5 shadow-[0_10px_28px_rgba(20,40,28,0.35)] flex items-center justify-between gap-3">
+            <span className="text-xs font-bold truncate">{undoToast.label}</span>
+            <button
+              type="button"
+              onClick={triggerUndo}
+              className="px-3.5 py-1.5 rounded-full bg-[#8cca47] text-[#14281c] text-xs font-extrabold shrink-0 active:scale-95 transition-transform"
+            >
+              Poništi
+            </button>
+          </div>
+        </div>
+      )}
 
       <BottomNav
         activeTab={tab}

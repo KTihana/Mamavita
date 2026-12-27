@@ -1,10 +1,10 @@
 {
-  "version": "1.5.2",
+  "version": "1.6.0",
   "releaseDate": "2026-12-27",
   "notes": [
-    "Novi tab Tlak u odjeljku Njega — praćenje krvnog tlaka, pulsa, prosjeka i povijesti",
-    "Dinamički krug makronutrijenata (Proteini / Ugljikohidrati / Masti) za svaki obrok u Današnjim obrocima",
-    "Ručno uređivanje kalorija i makronutrijenata na svim obrocima + automatski odabir pri kliku",
-    "Potvrđeni točni vitamini i minerali, Moj dan glasovni unos, Moji čajevi, Brazilski orah, 124 jela i čaše vode"
+    "Pravi pozadinski Android podsjetnici za tablete — rade u zadano vrijeme čak i kad je aplikacija zatvorena",
+    "Moji česti obroci — dodaj omiljene obroke jednim dodirom u Doručku, Ručku, Večeri i Međuobroku",
+    "Gumb Poništi (2 sekunde) kod brisanja obroka, čajeva, vježbi, težine i tlaka",
+    "Pojednostavljen Moj dan prijedlog kalorija i prijateljske poruke s gumbom Pokušaj ponovno"
   ]
 }

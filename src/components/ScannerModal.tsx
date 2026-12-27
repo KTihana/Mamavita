@@ -584,11 +584,22 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
             </div>
           )}
 
-          {/* Error banner */}
+          {/* Friendly Error banner with retry */}
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-sm text-red-800 flex items-start gap-2.5">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-600" />
-              <span>{error}</span>
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-sm text-amber-950 space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
+                <span className="text-xs font-semibold leading-relaxed">{error}</span>
+              </div>
+              {capturedPhotos.length > 0 && mode !== 'barcode' && !loading && (
+                <button
+                  type="button"
+                  onClick={handleAnalyzeCapturedPhotos}
+                  className="w-full py-2.5 rounded-xl bg-[#14281c] text-white font-extrabold text-xs"
+                >
+                  Pokušaj ponovno
+                </button>
+              )}
             </div>
           )}
 

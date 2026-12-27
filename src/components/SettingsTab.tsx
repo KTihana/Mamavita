@@ -16,12 +16,16 @@ import {
 } from 'lucide-react';
 import { AppSettings, MamavitaData } from '../types';
 import { exportBackupJson } from '../services/storage';
-import { CURRENT_VERSION, RemoteVersionInfo } from '../services/updates';
+import { CURRENT_VERSION, isCapacitorNative, RemoteVersionInfo } from '../services/updates';
 import {
   isNotificationSupported,
   requestNotificationPermission,
   sendLocalNotification,
 } from '../services/notifications';
+import {
+  requestNativeNotificationPermission,
+  sendNativeTestNotification,
+} from '../services/pillReminders';
 import { testGeminiApiKey } from '../services/gemini';
 
 export type UpdateStatus = 'idle' | 'checking' | 'up_to_date' | 'available' | 'installing' | 'error';
@@ -107,8 +111,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       onUpdateSettings({ notificationsEnabled: false });
       return;
     }
+    if (isCapacitorNative()) {
+      const granted = await requestNativeNotificationPermission();
+      if (granted) {
+        onUpdateSettings({ notificationsEnabled: true });
+        await sendNativeTestNotification(
+          'Mamavita 🌿',
+          'Podsjetnici su uključeni! Javit ću ti i kad je aplikacija zatvorena.'
+        );
+        setNotifMsg('Pozadinski podsjetnici su uključeni ✓');
+      } else {
+        setNotifMsg('Dozvola nije odobrena. Uključi obavijesti za Mamavitu u postavkama mobitela.');
+      }
+      return;
+    }
     if (!isNotificationSupported()) {
-      setNotifMsg('Ovaj preglednik ne podržava obavijesti. Otvori Mamavitu u Chromeu na Androidu.');
+      setNotifMsg('Ovaj preglednik ne podržava obavijesti. U Android aplikaciji podsjetnici rade u pozadini.');
       return;
     }
     const perm = await requestNotificationPermission();
@@ -118,6 +136,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       setNotifMsg('Podsjetnici su uključeni ✓');
     } else {
       setNotifMsg('Dozvola nije odobrena. Uključi obavijesti za Mamavitu u postavkama mobitela.');
+    }
+  }
+
+  async function handleSendTestNotification() {
+    if (isCapacitorNative()) {
+      await sendNativeTestNotification(
+        '💊 Probna obavijest',
+        'Ovako će izgledati podsjetnik za tablete — radi i kad je aplikacija zatvorena.'
+      );
+    } else {
+      await sendLocalNotification('💊 Probna obavijest', 'Ovako će izgledati podsjetnik za tablete.');
     }
   }
 
@@ -277,14 +306,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {settings.notificationsEnabled && (
           <button
             type="button"
-            onClick={() => sendLocalNotification('💊 Probna obavijest', 'Ovako će izgledati podsjetnik za tablete.')}
+            onClick={handleSendTestNotification}
             className="w-full py-2.5 rounded-xl bg-[#F3F3F5] font-bold text-xs"
           >
             Pošalji probnu obavijest
           </button>
         )}
         <p className="text-[11px] text-[#5E645C]">
-          Savjet: dodaj Mamavitu na početni zaslon (Chrome → ⋮ → „Dodaj na početni zaslon") da bi podsjetnici radili najbolje.
+          U Android aplikaciji podsjetnici rade automatski u pozadini u zadano vrijeme, čak i kad je aplikacija zatvorena.
         </p>
       </Section>
 

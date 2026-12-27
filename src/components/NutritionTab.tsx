@@ -131,6 +131,46 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     [data.customProducts]
   );
 
+  // Top 6 most frequent meals (prioritizing ones logged for this mealType)
+  const frequentMeals = useMemo(() => {
+    const map = new Map<string, { meal: MealEntry; count: number; sameSlot: number }>();
+    for (const m of data.meals) {
+      if (m.id.startsWith('brazil-nut-') || m.name.startsWith('Čaj: ')) continue;
+      const key = m.name.trim().toLowerCase();
+      const prev = map.get(key);
+      const isSame = m.mealType === searchMealType ? 1 : 0;
+      if (prev) {
+        prev.count += 1;
+        prev.sameSlot += isSame;
+        if (m.createdAt > prev.meal.createdAt) prev.meal = m;
+      } else {
+        map.set(key, { meal: m, count: 1, sameSlot: isSame });
+      }
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.sameSlot - a.sameSlot || b.count - a.count || b.meal.createdAt - a.meal.createdAt)
+      .slice(0, 6)
+      .map((x) => x.meal);
+  }, [data.meals, searchMealType]);
+
+  function quickAddFrequentMeal(m: MealEntry) {
+    onAddMeal({
+      date: dateKey,
+      mealType: searchMealType,
+      name: m.name,
+      brand: m.brand,
+      grams: m.grams,
+      calories: m.calories,
+      protein: m.protein,
+      carbs: m.carbs,
+      fat: m.fat,
+      fiber: m.fiber,
+      micros: m.micros,
+      ingredientsText: m.ingredientsText,
+    });
+    setSearchOpen(false);
+  }
+
   const filteredLocalFoods = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allLocalFoods.slice(0, 20);
@@ -1002,7 +1042,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                             ? 'Za AI procjenu unesi besplatni Gemini ključ u Postavkama.'
                             : aiError}
                         </span>
-                        {aiError === 'MISSING_API_KEY' && (
+                        {aiError === 'MISSING_API_KEY' ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -1012,6 +1052,14 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                             className="underline font-extrabold shrink-0"
                           >
                             Postavke
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleAiEstimateQuery}
+                            className="px-2.5 py-1 rounded-full bg-amber-200/70 text-amber-950 font-extrabold shrink-0"
+                          >
+                            Pokušaj ponovno
                           </button>
                         )}
                       </div>
@@ -1057,6 +1105,28 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                         <Plus className="w-5 h-5 text-[#2f6b2a] shrink-0" />
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {query.trim().length === 0 && frequentMeals.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-extrabold text-[#2f6b2a] px-1">
+                      ⭐ Moji česti obroci (dodaj jednim dodirom)
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {frequentMeals.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => quickAddFrequentMeal(m)}
+                          className="px-3 py-2 rounded-2xl bg-[#e4f2c3] text-[#14281c] text-xs font-extrabold flex items-center gap-1.5 active:scale-95 transition-transform"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-[#2f6b2a] shrink-0" />
+                          <span className="truncate max-w-[180px]">{m.name}</span>
+                          <span className="text-[#2f6b2a] shrink-0">· {m.calories} kcal</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
