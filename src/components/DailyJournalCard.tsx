@@ -259,23 +259,66 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
               </div>
             </div>
 
-            {/* Calories & Macros */}
+            {/* Calories & Macros (directly editable if anything looks off) */}
             <div className="grid grid-cols-4 gap-1.5 text-center">
-              <div className="bg-[#e4f2c3] rounded-xl py-2 px-1">
-                <div className="text-sm font-extrabold text-[#14281c]">{kcal}</div>
-                <div className="text-[10.5px] font-bold text-[#2f6b2a]">kcal</div>
+              <div className="bg-[#e4f2c3] rounded-xl py-1.5 px-1">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  aria-label="Kalorije (kcal)"
+                  value={kcal}
+                  onChange={(e) => {
+                    const v = Math.max(0, Number(e.target.value) || 0);
+                    setSuggestion({ ...suggestion, calories: factor > 0 ? v / factor : v });
+                  }}
+                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-white/75 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                />
+                <div className="text-[10px] font-bold text-[#2f6b2a] mt-0.5">kcal ✎</div>
               </div>
-              <div className="bg-white rounded-xl py-2 px-1">
-                <div className="text-sm font-extrabold text-[#14281c]">{protein} g</div>
-                <div className="text-[10.5px] font-semibold text-[#6b7b70]">Proteini</div>
+              <div className="bg-white rounded-xl py-1.5 px-1">
+                <input
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  aria-label="Proteini (g)"
+                  value={protein}
+                  onChange={(e) => {
+                    const v = Math.max(0, Number(e.target.value) || 0);
+                    setSuggestion({ ...suggestion, protein: factor > 0 ? v / factor : v });
+                  }}
+                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-[#f4f6f1] rounded-lg py-0.5 outline-none"
+                />
+                <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Proteini</div>
               </div>
-              <div className="bg-white rounded-xl py-2 px-1">
-                <div className="text-sm font-extrabold text-[#14281c]">{carbs} g</div>
-                <div className="text-[10.5px] font-semibold text-[#6b7b70]">Ugljikoh.</div>
+              <div className="bg-white rounded-xl py-1.5 px-1">
+                <input
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  aria-label="Ugljikohidrati (g)"
+                  value={carbs}
+                  onChange={(e) => {
+                    const v = Math.max(0, Number(e.target.value) || 0);
+                    setSuggestion({ ...suggestion, carbs: factor > 0 ? v / factor : v });
+                  }}
+                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-[#f4f6f1] rounded-lg py-0.5 outline-none"
+                />
+                <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Ugljikoh.</div>
               </div>
-              <div className="bg-white rounded-xl py-2 px-1">
-                <div className="text-sm font-extrabold text-[#14281c]">{fat} g</div>
-                <div className="text-[10.5px] font-semibold text-[#6b7b70]">Masti</div>
+              <div className="bg-white rounded-xl py-1.5 px-1">
+                <input
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  aria-label="Masti (g)"
+                  value={fat}
+                  onChange={(e) => {
+                    const v = Math.max(0, Number(e.target.value) || 0);
+                    setSuggestion({ ...suggestion, fat: factor > 0 ? v / factor : v });
+                  }}
+                  className="w-full text-center text-sm font-extrabold text-[#14281c] bg-[#f4f6f1] rounded-lg py-0.5 outline-none"
+                />
+                <div className="text-[10px] font-semibold text-[#6b7b70] mt-0.5">Masti</div>
               </div>
             </div>
 

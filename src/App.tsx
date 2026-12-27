@@ -166,6 +166,12 @@ export default function App() {
       };
     });
 
+  const updateMeal = (updated: MealEntry) =>
+    update((d) => ({
+      ...d,
+      meals: d.meals.map((m) => (m.id === updated.id ? updated : m)),
+    }));
+
   const deleteMeal = (id: string) =>
     update((d) => {
       const removed = d.meals.find((m) => m.id === id);
@@ -512,6 +518,7 @@ export default function App() {
               onChangeDate={setDateKey}
               onOpenScanner={openScanner}
               onAddMeal={addMeal}
+              onUpdateMeal={updateMeal}
               onDeleteMeal={deleteMeal}
               onChangeWater={changeWater}
               onToggleBrazilNut={toggleBrazilNut}

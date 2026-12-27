@@ -14,6 +14,7 @@ import {
   X,
   Loader2,
   Sparkles,
+  Edit3,
 } from 'lucide-react';
 import {
   FoodProduct,
@@ -49,6 +50,7 @@ interface NutritionTabProps {
   onChangeDate: (newDate: string) => void;
   onOpenScanner: (mode: ScannerMode, mealType?: MealType) => void;
   onAddMeal: (meal: Omit<MealEntry, 'id' | 'createdAt'>, saveProduct?: FoodProduct) => void;
+  onUpdateMeal: (meal: MealEntry) => void;
   onDeleteMeal: (mealId: string) => void;
   onChangeWater: (delta: number) => void;
   onToggleBrazilNut: () => void;
@@ -72,6 +74,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   onChangeDate,
   onOpenScanner,
   onAddMeal,
+  onUpdateMeal,
   onDeleteMeal,
   onChangeWater,
   onToggleBrazilNut,
@@ -98,6 +101,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(null);
   const [selectedGrams, setSelectedGrams] = useState(100);
   const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
+  const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
 
   const todayMeals = useMemo(
     () => data.meals.filter((m) => m.date === dateKey),
@@ -555,66 +559,211 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
 
                       {isExpanded && (
                         <div className="mt-3 rounded-2xl bg-[#f4f7f0] p-3.5 space-y-3">
-                          {/* Macros breakdown */}
-                          <div className="grid grid-cols-4 gap-1.5 text-center">
-                            <div className="bg-white rounded-xl py-2 px-1">
-                              <div className="text-sm font-extrabold text-[#3f8a2a]">{item.protein} g</div>
-                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Proteini</div>
-                            </div>
-                            <div className="bg-white rounded-xl py-2 px-1">
-                              <div className="text-sm font-extrabold text-[#c27a00]">{item.carbs} g</div>
-                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Ugljikoh.</div>
-                            </div>
-                            <div className="bg-white rounded-xl py-2 px-1">
-                              <div className="text-sm font-extrabold text-[#d95b3c]">{item.fat} g</div>
-                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Masti</div>
-                            </div>
-                            <div className="bg-white rounded-xl py-2 px-1">
-                              <div className="text-sm font-extrabold text-[#2eaa94]">{item.fiber} g</div>
-                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Vlakna</div>
-                            </div>
-                          </div>
-
-                          {/* Vitamins & Minerals */}
-                          <div>
-                            <p className="text-[11.5px] font-extrabold text-[#2f6b2a] mb-1.5">
-                              Vitamini i minerali u ovom obroku:
-                            </p>
-                            {itemMicros.length > 0 || (item.micros?.extra?.length || 0) > 0 ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {itemMicros.map((d) => {
-                                  const val = item.micros?.[d.key] || 0;
-                                  const microPct = Math.round((val / d.dailyGoal) * 100);
-                                  return (
-                                    <span
-                                      key={d.key}
-                                      className="px-2.5 py-1 rounded-full bg-white text-[11px] font-bold text-[#14281c] border border-[#14281c]/6"
-                                    >
-                                      {d.emoji} {d.label}: {val} {d.unit}{' '}
-                                      <span className="text-[#2f6b2a]">({microPct}%)</span>
-                                    </span>
-                                  );
-                                })}
-                                {item.micros?.extra?.map((ex, i) => (
-                                  <span
-                                    key={i}
-                                    className="px-2.5 py-1 rounded-full bg-[#e4f2c3] text-[11px] font-bold text-[#2f6b2a]"
-                                  >
-                                    ✨ {ex.name}: {ex.amount}
-                                  </span>
-                                ))}
+                          {editingMeal?.id === item.id ? (
+                            <div className="space-y-2.5">
+                              <div>
+                                <label className="text-[11px] font-bold text-[#6b7b70]">Naziv obroka</label>
+                                <input
+                                  type="text"
+                                  value={editingMeal.name}
+                                  onChange={(e) => setEditingMeal({ ...editingMeal, name: e.target.value })}
+                                  className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white text-xs font-extrabold text-[#14281c] outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                                />
                               </div>
-                            ) : (
-                              <p className="text-[11.5px] font-medium text-[#6b7b70]">
-                                Nema zabilježenih vitamina i minerala za ovaj obrok.
-                              </p>
-                            )}
-                          </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="text-[11px] font-bold text-[#2f6b2a]">Kalorije (kcal)</label>
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    value={editingMeal.calories}
+                                    onChange={(e) =>
+                                      setEditingMeal({
+                                        ...editingMeal,
+                                        calories: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                      })
+                                    }
+                                    className="w-full mt-0.5 px-3 py-2 rounded-xl bg-[#e4f2c3] text-sm font-extrabold text-[#14281c] outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[11px] font-bold text-[#6b7b70]">Količina (g / ml)</label>
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    value={editingMeal.grams}
+                                    onChange={(e) =>
+                                      setEditingMeal({
+                                        ...editingMeal,
+                                        grams: Math.max(1, Math.round(Number(e.target.value) || 0)),
+                                      })
+                                    }
+                                    className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white text-sm font-extrabold text-[#14281c] outline-none"
+                                  />
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-4 gap-1.5">
+                                <div>
+                                  <label className="text-[10px] font-bold text-[#3f8a2a]">Proteini (g)</label>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    inputMode="decimal"
+                                    value={editingMeal.protein}
+                                    onChange={(e) =>
+                                      setEditingMeal({
+                                        ...editingMeal,
+                                        protein: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full mt-0.5 px-2 py-1.5 rounded-xl bg-white text-xs font-extrabold text-center outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] font-bold text-[#c27a00]">Ugljik. (g)</label>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    inputMode="decimal"
+                                    value={editingMeal.carbs}
+                                    onChange={(e) =>
+                                      setEditingMeal({
+                                        ...editingMeal,
+                                        carbs: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full mt-0.5 px-2 py-1.5 rounded-xl bg-white text-xs font-extrabold text-center outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] font-bold text-[#d95b3c]">Masti (g)</label>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    inputMode="decimal"
+                                    value={editingMeal.fat}
+                                    onChange={(e) =>
+                                      setEditingMeal({
+                                        ...editingMeal,
+                                        fat: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full mt-0.5 px-2 py-1.5 rounded-xl bg-white text-xs font-extrabold text-center outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] font-bold text-[#2eaa94]">Vlakna (g)</label>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    inputMode="decimal"
+                                    value={editingMeal.fiber}
+                                    onChange={(e) =>
+                                      setEditingMeal({
+                                        ...editingMeal,
+                                        fiber: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full mt-0.5 px-2 py-1.5 rounded-xl bg-white text-xs font-extrabold text-center outline-none"
+                                  />
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-[1fr_auto] gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateMeal({
+                                      ...editingMeal,
+                                      name: editingMeal.name.trim() || item.name,
+                                    });
+                                    setEditingMeal(null);
+                                  }}
+                                  className="py-2 px-4 rounded-full bg-[#14281c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Spremi promjene
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingMeal(null)}
+                                  className="py-2 px-3.5 rounded-full bg-white text-[#6b7b70] text-xs font-bold"
+                                >
+                                  Odustani
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              {/* Macros breakdown */}
+                              <div className="grid grid-cols-4 gap-1.5 text-center">
+                                <div className="bg-white rounded-xl py-2 px-1">
+                                  <div className="text-sm font-extrabold text-[#3f8a2a]">{item.protein} g</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Proteini</div>
+                                </div>
+                                <div className="bg-white rounded-xl py-2 px-1">
+                                  <div className="text-sm font-extrabold text-[#c27a00]">{item.carbs} g</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Ugljikoh.</div>
+                                </div>
+                                <div className="bg-white rounded-xl py-2 px-1">
+                                  <div className="text-sm font-extrabold text-[#d95b3c]">{item.fat} g</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Masti</div>
+                                </div>
+                                <div className="bg-white rounded-xl py-2 px-1">
+                                  <div className="text-sm font-extrabold text-[#2eaa94]">{item.fiber} g</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Vlakna</div>
+                                </div>
+                              </div>
 
-                          {item.ingredientsText && (
-                            <p className="text-[11.5px] text-[#6b7b70] pt-1 border-t border-[#14281c]/8">
-                              <strong>Sastojci:</strong> {item.ingredientsText}
-                            </p>
+                              {/* Vitamins & Minerals */}
+                              <div>
+                                <p className="text-[11.5px] font-extrabold text-[#2f6b2a] mb-1.5">
+                                  Vitamini i minerali u ovom obroku:
+                                </p>
+                                {itemMicros.length > 0 || (item.micros?.extra?.length || 0) > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {itemMicros.map((d) => {
+                                      const val = item.micros?.[d.key] || 0;
+                                      const microPct = Math.round((val / d.dailyGoal) * 100);
+                                      return (
+                                        <span
+                                          key={d.key}
+                                          className="px-2.5 py-1 rounded-full bg-white text-[11px] font-bold text-[#14281c] border border-[#14281c]/6"
+                                        >
+                                          {d.emoji} {d.label}: {val} {d.unit}{' '}
+                                          <span className="text-[#2f6b2a]">({microPct}%)</span>
+                                        </span>
+                                      );
+                                    })}
+                                    {item.micros?.extra?.map((ex, i) => (
+                                      <span
+                                        key={i}
+                                        className="px-2.5 py-1 rounded-full bg-[#e4f2c3] text-[11px] font-bold text-[#2f6b2a]"
+                                      >
+                                        ✨ {ex.name}: {ex.amount}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <p className="text-[11.5px] font-medium text-[#6b7b70]">
+                                    Nema zabilježenih vitamina i minerala za ovaj obrok.
+                                  </p>
+                                )}
+                              </div>
+
+                              {item.ingredientsText && (
+                                <p className="text-[11.5px] text-[#6b7b70] pt-1 border-t border-[#14281c]/8">
+                                  <strong>Sastojci:</strong> {item.ingredientsText}
+                                </p>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => setEditingMeal({ ...item })}
+                                className="w-full py-2 rounded-full bg-white text-[#14281c] text-xs font-extrabold flex items-center justify-center gap-1.5 border border-[#14281c]/8 active:scale-95 transition-transform"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-[#2f6b2a]" />
+                                Uredi kalorije i makroe
+                              </button>
+                            </>
                           )}
                         </div>
                       )}
@@ -922,29 +1071,64 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                     return (
                       <>
                         <div className="grid grid-cols-4 gap-2 text-center">
-                          <div className="bg-[#e4f2c3] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold text-[#14281c]">
-                              {Math.round(aiEstimate.calories * f)}
-                            </div>
-                            <div className="text-[11px] font-semibold text-[#2f6b2a]">kcal</div>
+                          <div className="bg-[#e4f2c3] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              aria-label="Kalorije (kcal)"
+                              value={Math.round(aiEstimate.calories * f)}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setAiEstimate({ ...aiEstimate, calories: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white/75 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                            />
+                            <div className="text-[10.5px] font-semibold text-[#2f6b2a] mt-0.5">kcal ✎</div>
                           </div>
-                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold">
-                              {Math.round(aiEstimate.protein * f * 10) / 10}g
-                            </div>
-                            <div className="text-[11px] text-[#6b7b70]">Proteini</div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              step="0.1"
+                              inputMode="decimal"
+                              aria-label="Proteini (g)"
+                              value={Math.round(aiEstimate.protein * f * 10) / 10}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setAiEstimate({ ...aiEstimate, protein: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                            />
+                            <div className="text-[10.5px] text-[#6b7b70] mt-0.5">Proteini (g)</div>
                           </div>
-                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold">
-                              {Math.round(aiEstimate.carbs * f * 10) / 10}g
-                            </div>
-                            <div className="text-[11px] text-[#6b7b70]">Ugljikoh.</div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              step="0.1"
+                              inputMode="decimal"
+                              aria-label="Ugljikohidrati (g)"
+                              value={Math.round(aiEstimate.carbs * f * 10) / 10}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setAiEstimate({ ...aiEstimate, carbs: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                            />
+                            <div className="text-[10.5px] text-[#6b7b70] mt-0.5">Ugljikoh. (g)</div>
                           </div>
-                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold">
-                              {Math.round(aiEstimate.fat * f * 10) / 10}g
-                            </div>
-                            <div className="text-[11px] text-[#6b7b70]">Masti</div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              step="0.1"
+                              inputMode="decimal"
+                              aria-label="Masti (g)"
+                              value={Math.round(aiEstimate.fat * f * 10) / 10}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setAiEstimate({ ...aiEstimate, fat: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                            />
+                            <div className="text-[10.5px] text-[#6b7b70] mt-0.5">Masti (g)</div>
                           </div>
                         </div>
 
@@ -1061,29 +1245,64 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                     return (
                       <>
                         <div className="grid grid-cols-4 gap-2 text-center">
-                          <div className="bg-[#e4f2c3] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold text-[#14281c]">
-                              {Math.round(selectedProduct.calories * f)}
-                            </div>
-                            <div className="text-[11px] font-semibold text-[#2f6b2a]">kcal</div>
+                          <div className="bg-[#e4f2c3] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              aria-label="Kalorije (kcal)"
+                              value={Math.round(selectedProduct.calories * f)}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setSelectedProduct({ ...selectedProduct, calories: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white/75 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                            />
+                            <div className="text-[10.5px] font-semibold text-[#2f6b2a] mt-0.5">kcal ✎</div>
                           </div>
-                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold">
-                              {Math.round(selectedProduct.protein * f)}g
-                            </div>
-                            <div className="text-[11px] text-[#6b7b70]">Proteini</div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              step="0.1"
+                              inputMode="decimal"
+                              aria-label="Proteini (g)"
+                              value={Math.round(selectedProduct.protein * f * 10) / 10}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setSelectedProduct({ ...selectedProduct, protein: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                            />
+                            <div className="text-[10.5px] text-[#6b7b70] mt-0.5">Proteini (g)</div>
                           </div>
-                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold">
-                              {Math.round(selectedProduct.carbs * f)}g
-                            </div>
-                            <div className="text-[11px] text-[#6b7b70]">Ugljikoh.</div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              step="0.1"
+                              inputMode="decimal"
+                              aria-label="Ugljikohidrati (g)"
+                              value={Math.round(selectedProduct.carbs * f * 10) / 10}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setSelectedProduct({ ...selectedProduct, carbs: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                            />
+                            <div className="text-[10.5px] text-[#6b7b70] mt-0.5">Ugljikoh. (g)</div>
                           </div>
-                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
-                            <div className="text-base font-extrabold">
-                              {Math.round(selectedProduct.fat * f)}g
-                            </div>
-                            <div className="text-[11px] text-[#6b7b70]">Masti</div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2">
+                            <input
+                              type="number"
+                              step="0.1"
+                              inputMode="decimal"
+                              aria-label="Masti (g)"
+                              value={Math.round(selectedProduct.fat * f * 10) / 10}
+                              onChange={(e) => {
+                                const v = Math.max(0, Number(e.target.value) || 0);
+                                setSelectedProduct({ ...selectedProduct, fat: f > 0 ? v / f : v });
+                              }}
+                              className="w-full text-center text-base font-extrabold text-[#14281c] bg-white rounded-lg py-0.5 outline-none"
+                            />
+                            <div className="text-[10.5px] text-[#6b7b70] mt-0.5">Masti (g)</div>
                           </div>
                         </div>
 

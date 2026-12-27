@@ -906,21 +906,64 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                 return (
                   <>
                     <div className="grid grid-cols-4 gap-2 text-center">
-                      <div className="bg-[#DDEFB5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(mealResult.calories * f)}</div>
-                        <div className="text-[11px] font-semibold text-[#3C5B20]">kcal</div>
+                      <div className="bg-[#DDEFB5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          aria-label="Kalorije (kcal)"
+                          value={Math.round(mealResult.calories * f)}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setMealResult({ ...mealResult, calories: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold text-[#14281c] bg-white/80 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                        />
+                        <div className="text-[10.5px] font-semibold text-[#3C5B20] mt-0.5">kcal ✎</div>
                       </div>
-                      <div className="bg-[#F3F3F5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(mealResult.protein * f)}g</div>
-                        <div className="text-[11px] text-[#5E645C]">Proteini</div>
+                      <div className="bg-[#F3F3F5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Proteini (g)"
+                          value={Math.round(mealResult.protein * f * 10) / 10}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setMealResult({ ...mealResult, protein: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold bg-white rounded-lg py-0.5 outline-none"
+                        />
+                        <div className="text-[10.5px] text-[#5E645C] mt-0.5">Proteini</div>
                       </div>
-                      <div className="bg-[#F3F3F5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(mealResult.carbs * f)}g</div>
-                        <div className="text-[11px] text-[#5E645C]">Ugljikoh.</div>
+                      <div className="bg-[#F3F3F5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Ugljikohidrati (g)"
+                          value={Math.round(mealResult.carbs * f * 10) / 10}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setMealResult({ ...mealResult, carbs: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold bg-white rounded-lg py-0.5 outline-none"
+                        />
+                        <div className="text-[10.5px] text-[#5E645C] mt-0.5">Ugljikoh.</div>
                       </div>
-                      <div className="bg-[#F3F3F5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(mealResult.fat * f)}g</div>
-                        <div className="text-[11px] text-[#5E645C]">Masti</div>
+                      <div className="bg-[#F3F3F5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Masti (g)"
+                          value={Math.round(mealResult.fat * f * 10) / 10}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setMealResult({ ...mealResult, fat: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold bg-white rounded-lg py-0.5 outline-none"
+                        />
+                        <div className="text-[10.5px] text-[#5E645C] mt-0.5">Masti</div>
                       </div>
                     </div>
 
@@ -1025,21 +1068,64 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                 return (
                   <>
                     <div className="grid grid-cols-4 gap-2 text-center">
-                      <div className="bg-[#DDEFB5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(foodProduct.calories * f)}</div>
-                        <div className="text-[11px] font-semibold text-[#3C5B20]">kcal</div>
+                      <div className="bg-[#DDEFB5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          aria-label="Kalorije (kcal)"
+                          value={Math.round(foodProduct.calories * f)}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setFoodProduct({ ...foodProduct, calories: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold text-[#14281c] bg-white/80 rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                        />
+                        <div className="text-[10.5px] font-semibold text-[#3C5B20] mt-0.5">kcal ✎</div>
                       </div>
-                      <div className="bg-[#F3F3F5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(foodProduct.protein * f)}g</div>
-                        <div className="text-[11px] text-[#5E645C]">Proteini</div>
+                      <div className="bg-[#F3F3F5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Proteini (g)"
+                          value={Math.round(foodProduct.protein * f * 10) / 10}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setFoodProduct({ ...foodProduct, protein: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold bg-white rounded-lg py-0.5 outline-none"
+                        />
+                        <div className="text-[10.5px] text-[#5E645C] mt-0.5">Proteini</div>
                       </div>
-                      <div className="bg-[#F3F3F5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(foodProduct.carbs * f)}g</div>
-                        <div className="text-[11px] text-[#5E645C]">Ugljikoh.</div>
+                      <div className="bg-[#F3F3F5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Ugljikohidrati (g)"
+                          value={Math.round(foodProduct.carbs * f * 10) / 10}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setFoodProduct({ ...foodProduct, carbs: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold bg-white rounded-lg py-0.5 outline-none"
+                        />
+                        <div className="text-[10.5px] text-[#5E645C] mt-0.5">Ugljikoh.</div>
                       </div>
-                      <div className="bg-[#F3F3F5] rounded-2xl p-2.5">
-                        <div className="text-base font-extrabold">{Math.round(foodProduct.fat * f)}g</div>
-                        <div className="text-[11px] text-[#5E645C]">Masti</div>
+                      <div className="bg-[#F3F3F5] rounded-2xl p-2">
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Masti (g)"
+                          value={Math.round(foodProduct.fat * f * 10) / 10}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setFoodProduct({ ...foodProduct, fat: f > 0 ? v / f : v });
+                          }}
+                          className="w-full text-center text-base font-extrabold bg-white rounded-lg py-0.5 outline-none"
+                        />
+                        <div className="text-[10.5px] text-[#5E645C] mt-0.5">Masti</div>
                       </div>
                     </div>
 
