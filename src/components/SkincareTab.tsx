@@ -294,7 +294,7 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
             key={id}
             type="button"
             onClick={() => setSection(id)}
-            className={`py-2.5 px-1.5 rounded-full text-[12.5px] font-extrabold transition-all ${
+            className={`py-2.5 px-1.5 rounded-full text-[12.5px] font-extrabold truncate min-w-0 transition-all ${
               section === id
                 ? 'bg-white text-[#14281c] shadow-[0_2px_8px_rgba(20,40,28,0.1)]'
                 : 'text-[#6b7b70]'

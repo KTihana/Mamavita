@@ -1,9 +1,10 @@
 {
-  "version": "1.6.2",
+  "version": "1.7.0",
   "releaseDate": "2026-12-27",
   "notes": [
-    "Popravljen unos broja tableta — 0 više ne ostaje ispred broja pri upisivanju",
-    "Popravljen gumb + kod broja tableta da više ne izlazi iz okvira",
-    "Tekst u AI unosu (Moj dan i pretraga obroka) se uvijek čisti nakon dodavanja obroka"
+    "Prehrana: obroci vizualno podijeljeni po sekcijama Doručak, Ručak, Večera i Međuobrok s ukupnim kalorijama",
+    "Lak prijelaz na Jučer i prethodne dane u Danas i Prehrana (+ klik na stupac u grafu kalorija)",
+    "Novi graf kretanja težine u tabu Težina s promjenom, prosjekom i interaktivnim točkama",
+    "Popravljeni svi gumbi i polja da ništa ne izlazi iz okvira na manjim ekranima"
   ]
 }

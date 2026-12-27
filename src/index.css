@@ -19,6 +19,7 @@
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: stable;
     overflow-y: scroll;
+    overflow-x: clip;
     font-variant-numeric: tabular-nums;
   }
 
@@ -30,6 +31,7 @@
     margin: 0;
     padding: 0;
     min-height: 100vh;
+    overflow-x: clip;
     background: linear-gradient(180deg, #e8f4cd 0px, #f4f6f1 280px) #f4f6f1;
     background-repeat: no-repeat;
     color: #14281c;
@@ -41,12 +43,14 @@
   background: #ffffff;
   border-radius: 28px;
   box-shadow: 0 1px 2px rgba(20, 40, 28, 0.04), 0 8px 24px rgba(20, 40, 28, 0.06);
+  overflow-x: clip;
 }
 
 .fresh-hero {
   background: linear-gradient(160deg, #e4f2c3 0%, #d3eba5 100%);
   border-radius: 32px;
   box-shadow: 0 14px 34px rgba(110, 160, 50, 0.2);
+  overflow-x: clip;
 }
 
 .fresh-icon-btn {

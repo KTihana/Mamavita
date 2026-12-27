@@ -247,13 +247,13 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
             </div>
 
             {/* Portion size adjuster */}
-            <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2">
-              <span className="text-xs font-bold text-[#14281c]">Količina (g / ml):</span>
-              <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2">
+              <span className="text-xs font-bold text-[#14281c] min-w-0 truncate">Količina (g / ml):</span>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setSuggestedGrams(Math.max(10, suggestedGrams - 25))}
-                  className="w-7 h-7 rounded-full bg-[#f4f6f1] font-extrabold text-base"
+                  className="w-7 h-7 rounded-full bg-[#f4f6f1] font-extrabold text-base shrink-0 flex items-center justify-center"
                 >
                   −
                 </button>
@@ -261,12 +261,12 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
                   type="number"
                   value={suggestedGrams}
                   onChange={(e) => setSuggestedGrams(Math.max(1, Number(e.target.value) || 0))}
-                  className="w-14 text-center font-extrabold text-xs bg-[#f4f6f1] rounded-lg py-1"
+                  className="w-14 text-center font-extrabold text-xs bg-[#f4f6f1] rounded-lg py-1 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setSuggestedGrams(suggestedGrams + 25)}
-                  className="w-7 h-7 rounded-full bg-[#f4f6f1] font-extrabold text-base"
+                  className="w-7 h-7 rounded-full bg-[#f4f6f1] font-extrabold text-base shrink-0 flex items-center justify-center"
                 >
                   +
                 </button>

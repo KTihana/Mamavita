@@ -817,19 +817,19 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                 <label className="text-xs font-bold text-[#5E645C] block">
                   Ili upiši broj barkoda (npr. 385...):
                 </label>
-                <div className="flex gap-2">
+                <div className="flex gap-2 min-w-0">
                   <input
                     type="text"
                     inputMode="numeric"
                     value={manualBarcode}
                     onChange={(e) => setManualBarcode(e.target.value)}
                     placeholder="3850108011014"
-                    className="flex-1 px-4 py-3 rounded-xl bg-[#F3F3F5] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#5A9A2F]"
+                    className="flex-1 min-w-0 w-full px-4 py-3 rounded-xl bg-[#F3F3F5] text-sm font-semibold outline-none focus:ring-2 focus:ring-[#5A9A2F]"
                   />
                   <button
                     type="button"
                     onClick={() => handleBarcodeLookup(manualBarcode)}
-                    className="px-4 py-3 rounded-xl bg-[#030303] text-white font-bold text-sm flex items-center gap-1.5"
+                    className="px-4 py-3 rounded-xl bg-[#030303] text-white font-bold text-sm flex items-center gap-1.5 shrink-0"
                   >
                     <Search className="w-4 h-4" />
                     Traži
@@ -881,13 +881,13 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
               </div>
 
               {/* Portion adjuster */}
-              <div className="flex items-center justify-between bg-[#F3F3F5] rounded-2xl p-3">
-                <span className="text-sm font-bold">Količina (g):</span>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2 bg-[#F3F3F5] rounded-2xl p-3">
+                <span className="text-sm font-bold min-w-0 truncate">Količina (g):</span>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setMealGrams(Math.max(20, mealGrams - 25))}
-                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg shadow-xs"
+                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg shadow-xs shrink-0"
                   >
                     −
                   </button>
@@ -895,12 +895,12 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                     type="number"
                     value={mealGrams}
                     onChange={(e) => setMealGrams(Math.max(1, Number(e.target.value) || 0))}
-                    className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm"
+                    className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setMealGrams(mealGrams + 25)}
-                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg shadow-xs"
+                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg shadow-xs shrink-0"
                   >
                     +
                   </button>
@@ -1047,13 +1047,13 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center justify-between bg-[#F3F3F5] rounded-2xl p-3">
-                <span className="text-sm font-bold">Količina (g):</span>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2 bg-[#F3F3F5] rounded-2xl p-3">
+                <span className="text-sm font-bold min-w-0 truncate">Količina (g):</span>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setProductGrams(Math.max(10, productGrams - 20))}
-                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg"
+                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg shrink-0"
                   >
                     −
                   </button>
@@ -1061,12 +1061,12 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                     type="number"
                     value={productGrams}
                     onChange={(e) => setProductGrams(Math.max(1, Number(e.target.value) || 0))}
-                    className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm"
+                    className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setProductGrams(productGrams + 20)}
-                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg"
+                    className="w-9 h-9 rounded-xl bg-white font-bold text-lg shrink-0"
                   >
                     +
                   </button>

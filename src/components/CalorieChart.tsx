@@ -7,6 +7,8 @@ interface CalorieChartProps {
   goal: number;
   mode: 'week' | 'month';
   mini?: boolean;
+  selectedDateKey?: string;
+  onSelectDate?: (dateKey: string) => void;
   onMiniClick?: () => void;
 }
 
@@ -22,6 +24,8 @@ export const CalorieChart: React.FC<CalorieChartProps> = ({
   goal,
   mode,
   mini = false,
+  selectedDateKey,
+  onSelectDate,
   onMiniClick,
 }) => {
   const daysCount = mode === 'week' ? 7 : 30;
@@ -59,8 +63,15 @@ export const CalorieChart: React.FC<CalorieChartProps> = ({
 
   const [selectedIdx, setSelectedIdx] = useState<number>(daysCount - 1);
   useEffect(() => {
+    if (selectedDateKey) {
+      const idx = series.findIndex((s) => s.dateKey === selectedDateKey);
+      if (idx !== -1) {
+        setSelectedIdx(idx);
+        return;
+      }
+    }
     setSelectedIdx(daysCount - 1);
-  }, [daysCount]);
+  }, [daysCount, selectedDateKey, series]);
   const safeIdx = Math.min(selectedIdx, series.length - 1);
   const selected = series[safeIdx];
 
@@ -158,6 +169,7 @@ export const CalorieChart: React.FC<CalorieChartProps> = ({
                     } else {
                       e.stopPropagation();
                       setSelectedIdx(idx);
+                      onSelectDate?.(item.dateKey);
                     }
                   }}
                   className="flex-1 h-full flex items-end justify-center min-w-[3px] cursor-pointer p-0 bg-transparent border-0"

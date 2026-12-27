@@ -76,7 +76,7 @@ export const TeaCard: React.FC<TeaCardProps> = ({
       {/* Add Tea Form */}
       {adding && (
         <div className="rounded-2xl bg-[#f4f7f0] p-3 space-y-2.5">
-          <div className="flex gap-2">
+          <div className="flex gap-2 min-w-0">
             <input
               type="text"
               value={draftName}
@@ -85,14 +85,14 @@ export const TeaCard: React.FC<TeaCardProps> = ({
                 if (e.key === 'Enter') handleSaveTea();
               }}
               placeholder="Upiši naziv čaja (npr. Kamilica, Kopriva...)"
-              className="flex-1 bg-white rounded-xl px-3 py-2 text-xs font-bold text-[#14281c] outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+              className="flex-1 min-w-0 w-full bg-white rounded-xl px-3 py-2 text-xs font-bold text-[#14281c] outline-none focus:ring-2 focus:ring-[#3f8a2a]"
               autoFocus
             />
             <button
               type="button"
               onClick={() => handleSaveTea()}
               disabled={!draftName.trim()}
-              className="px-3.5 py-2 rounded-xl bg-[#2f6b2a] text-white text-xs font-extrabold disabled:opacity-40"
+              className="px-3.5 py-2 rounded-xl bg-[#2f6b2a] text-white text-xs font-extrabold shrink-0 disabled:opacity-40"
             >
               Spremi
             </button>

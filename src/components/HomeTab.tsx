@@ -5,6 +5,7 @@ import {
   Plus,
   Check,
   AlertTriangle,
+  ChevronLeft,
   ChevronRight,
   Flame,
   Sun,
@@ -23,7 +24,14 @@ import {
   ScannerMode,
   TeaItem,
 } from '../types';
-import { formatCroatianHeaderDate, getDailyMeta, getGreetingHr } from '../services/storage';
+import {
+  formatCroatianDate,
+  formatCroatianHeaderDate,
+  getDailyMeta,
+  getGreetingHr,
+  getTodayKey,
+  shiftDateKey,
+} from '../services/storage';
 import { CalorieChart } from './CalorieChart';
 import { WaterCard } from './WaterCard';
 import { BrazilNutCard } from './BrazilNutCard';
@@ -34,6 +42,7 @@ import { DraggableItem, DraggableStack } from './DraggableStack';
 interface HomeTabProps {
   data: MamavitaData;
   dateKey: string;
+  onChangeDate: (newDate: string) => void;
   updateAvailable: boolean;
   onNavigate: (tab: ActiveTab) => void;
   onOpenScanner: (mode: ScannerMode) => void;
@@ -60,6 +69,7 @@ function fmtHr(n: number): string {
 export const HomeTab: React.FC<HomeTabProps> = ({
   data,
   dateKey,
+  onChangeDate,
   updateAvailable,
   onNavigate,
   onOpenScanner,
@@ -75,6 +85,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onDrinkTea,
 }) => {
   const { settings } = data;
+  const todayKey = getTodayKey();
+  const isToday = dateKey === todayKey;
+  const dayLabel = formatCroatianDate(dateKey);
   const todayMeals = data.meals.filter((m) => m.date === dateKey);
   const totalKcal = todayMeals.reduce((acc, m) => acc + m.calories, 0);
   const totalProtein = Math.round(todayMeals.reduce((acc, m) => acc + m.protein, 0));
@@ -420,7 +433,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   return (
     <div className="space-y-3.5 pb-28 pt-3">
       {/* Header */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex items-center gap-3 mb-2">
         <div className="flex-1 min-w-0">
           <div className="text-[12.5px] font-semibold text-[#6b7b70]">
             {formatCroatianHeaderDate(dateKey)}
@@ -439,6 +452,45 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           {updateAvailable && (
             <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#3f8a2a] ring-2 ring-white" />
           )}
+        </button>
+      </div>
+
+      {/* Clear Day Switcher (Yesterday / Today) */}
+      <div className="fresh-card !rounded-full px-2 py-1.5 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onChangeDate(shiftDateKey(dateKey, -1))}
+          className="h-9 px-3 rounded-full bg-[#f4f6f1] text-[#14281c] text-xs font-extrabold flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
+          aria-label="Prethodni dan"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          {isToday ? 'Jučer' : 'Prije'}
+        </button>
+
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[13px] font-extrabold text-[#14281c] truncate">
+            {dayLabel}
+          </span>
+          {!isToday && (
+            <button
+              type="button"
+              onClick={() => onChangeDate(todayKey)}
+              className="px-2.5 py-1 rounded-full bg-[#e4f2c3] text-[#2f6b2a] text-[11px] font-extrabold shrink-0"
+            >
+              Danas
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onChangeDate(shiftDateKey(dateKey, 1))}
+          disabled={isToday}
+          className="h-9 px-3 rounded-full bg-[#f4f6f1] text-[#14281c] text-xs font-extrabold flex items-center gap-1 shrink-0 active:scale-95 transition-transform disabled:opacity-35"
+          aria-label="Sljedeći dan"
+        >
+          Dalje
+          <ChevronRight className="w-4 h-4" />
         </button>
       </div>
 

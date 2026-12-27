@@ -4,6 +4,7 @@ import { BloodPressureEntry, BodyMeasurement, ExerciseEntry, MamavitaData } from
 import { formatCroatianDate, getDailyMeta, getTodayKey } from '../services/storage';
 import { isNativeStepSyncSupported, syncPhoneSteps } from '../services/steps';
 import { classifyBloodPressure } from '../utils/nutritionMath';
+import { WeightChart } from './WeightChart';
 
 interface FitnessPanelProps {
   section: 'aktivnost' | 'mjere' | 'tlak';
@@ -502,20 +503,20 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
           </div>
 
           {editingSteps && (
-            <div className="flex items-center gap-2 bg-[#f4f6f1] rounded-2xl p-2.5">
+            <div className="flex items-center gap-2 bg-[#f4f6f1] rounded-2xl p-2.5 min-w-0">
               <input
                 type="number"
                 inputMode="numeric"
                 value={stepsDraft}
                 onChange={(e) => setStepsDraft(e.target.value)}
                 placeholder="Broj koraka"
-                className="flex-1 bg-white rounded-xl px-3 py-2 text-sm font-extrabold text-[#14281c] outline-none"
+                className="flex-1 min-w-0 w-full bg-white rounded-xl px-3 py-2 text-sm font-extrabold text-[#14281c] outline-none"
                 autoFocus
               />
               <button
                 type="button"
                 onClick={handleSaveManualSteps}
-                className="h-9 px-3.5 rounded-xl bg-[#14281c] text-white text-xs font-extrabold flex items-center gap-1"
+                className="h-9 px-3.5 rounded-xl bg-[#14281c] text-white text-xs font-extrabold flex items-center gap-1 shrink-0"
               >
                 <Check className="w-3.5 h-3.5" /> Spremi
               </button>
@@ -643,6 +644,9 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
           )}
         </div>
       )}
+
+      {/* Weight Trend Graph */}
+      <WeightChart measurements={data.measurements} />
 
       {/* Input Card */}
       <div className="fresh-card p-[18px] space-y-3">

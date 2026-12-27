@@ -577,28 +577,28 @@ export default function App() {
   return (
     <div className="min-h-screen flex justify-center">
       {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
-      <main className="w-full max-w-[480px] px-4 pt-[max(12px,env(safe-area-inset-top))]">
+      <main className="w-full max-w-[480px] min-w-0 overflow-x-clip px-4 pt-[max(12px,env(safe-area-inset-top))]">
         {tab === 'danas' && (
           <HomeTab
             data={data}
-            dateKey={getTodayKey()}
+            dateKey={dateKey}
+            onChangeDate={setDateKey}
             updateAvailable={updateStatus === 'available'}
             onNavigate={navigate}
             onOpenScanner={openScanner}
-            onToggleBrazilNut={() => toggleBrazilNutForDate(getTodayKey())}
+            onToggleBrazilNut={() => toggleBrazilNutForDate(dateKey)}
             onChangeWater={(delta) => {
-              const k = getTodayKey();
-              const meta = getDailyMeta(data, k);
-              patchMeta(k, { waterGlasses: Math.max(0, Math.min(20, meta.waterGlasses + delta)) });
+              const meta = getDailyMeta(data, dateKey);
+              patchMeta(dateKey, { waterGlasses: Math.max(0, Math.min(20, meta.waterGlasses + delta)) });
             }}
             onTogglePillStatus={togglePillStatus}
             onReorderCards={(newOrder) => updateSettings({ homeCardOrder: newOrder })}
-            onUpdateJournal={(text) => patchMeta(getTodayKey(), { journalText: text })}
-            onUpdateMood={(mood) => patchMeta(getTodayKey(), { mood })}
+            onUpdateJournal={(text) => patchMeta(dateKey, { journalText: text })}
+            onUpdateMood={(mood) => patchMeta(dateKey, { mood })}
             onAddMeal={addMeal}
             onAddTea={addTea}
             onDeleteTea={deleteTea}
-            onDrinkTea={(tea) => drinkTeaForDate(getTodayKey(), tea)}
+            onDrinkTea={(tea) => drinkTeaForDate(dateKey, tea)}
           />
         )}
         <Suspense fallback={null}>
@@ -686,7 +686,6 @@ export default function App() {
       <BottomNav
         activeTab={tab}
         onSelectTab={(t) => {
-          if (t !== 'danas') setDateKey(getTodayKey());
           navigate(t);
         }}
         onOpenScanner={() => openScanner(tab === 'tablete' ? 'pill' : tab === 'njega' ? 'skincare' : 'meal')}
@@ -699,7 +698,7 @@ export default function App() {
             isOpen={scannerOpen}
             initialMode={scannerMode}
             initialMealType={scannerMealType}
-            dateKey={tab === 'danas' ? getTodayKey() : dateKey}
+            dateKey={dateKey}
             apiKey={data.settings.geminiApiKey}
             customProducts={data.customProducts}
             onClose={() => setScannerOpen(false)}

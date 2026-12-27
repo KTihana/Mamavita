@@ -288,8 +288,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               ['spavanje', '🌙 Spavanje'],
             ] as const
           ).map(([slot, label]) => (
-            <label key={slot} className="bg-[#F3F3F5] rounded-2xl p-2.5 flex items-center justify-between gap-1">
-              <span className="text-xs font-bold">{label}</span>
+            <label key={slot} className="bg-[#F3F3F5] rounded-2xl p-2.5 flex items-center justify-between gap-1 min-w-0 overflow-hidden">
+              <span className="text-xs font-bold truncate min-w-0">{label}</span>
               <input
                 type="time"
                 value={settings.reminderTimes[slot]}
@@ -298,7 +298,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     reminderTimes: { ...settings.reminderTimes, [slot]: e.target.value },
                   })
                 }
-                className="bg-white rounded-lg px-1.5 py-1 text-xs font-extrabold outline-none"
+                className="bg-white rounded-lg px-1.5 py-1 text-xs font-extrabold outline-none shrink-0"
               />
             </label>
           ))}
