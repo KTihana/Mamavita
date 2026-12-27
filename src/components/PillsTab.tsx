@@ -109,6 +109,12 @@ export const PillsTab: React.FC<PillsTabProps> = ({
   function handleSaveModal() {
     if (!name.trim()) return;
     if (editingPill) {
+      const sameIdentity =
+        editingPill.name.trim() === name.trim() && editingPill.dosage.trim() === dosage.trim();
+      const preservedMicros =
+        sameIdentity && editingPill.micros && Object.keys(editingPill.micros).length > 0
+          ? editingPill.micros
+          : inferPillMicros(name.trim(), dosage.trim());
       onUpdatePill({
         ...editingPill,
         name: name.trim(),
@@ -121,7 +127,7 @@ export const PillsTab: React.FC<PillsTabProps> = ({
         lowStockThreshold: Math.max(1, lowStockThreshold),
         times: times.length ? times : ['jutro'],
         note: note.trim() || undefined,
-        micros: inferPillMicros(name.trim(), dosage.trim()),
+        micros: preservedMicros,
       });
     } else {
       onAddPill({

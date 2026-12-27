@@ -166,14 +166,142 @@ export async function testGeminiApiKey(apiKey: string): Promise<{ ok: boolean; m
   }
 }
 
-async function callGeminiVision<T>(base64Image: string, prompt: string, apiKey: string): Promise<T> {
-  return callGemini<T>(
-    [
-      { text: prompt },
-      { inline_data: { mime_type: 'image/jpeg', data: base64Image } },
-    ],
-    apiKey
-  );
+async function callGeminiVision<T>(
+  base64Images: string | string[],
+  prompt: string,
+  apiKey: string
+): Promise<T> {
+  const images = Array.isArray(base64Images) ? base64Images : [base64Images];
+  const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [
+    { text: prompt },
+    ...images.map((data) => ({ inline_data: { mime_type: 'image/jpeg', data } })),
+  ];
+  return callGemini<T>(parts, apiKey);
+}
+
+const MICROS_UNIT_RULES = `STROGA PRAVILA ZA JEDINICE U "micros" (svi brojevi moraju biti čisti brojevi, bez teksta):
+- vitaminA: u µg (mikrogrami RAE)
+- vitaminC: u mg
+- vitaminD: u µg (1000 IU = 25 µg)
+- vitaminE: u mg
+- vitaminB12: u µg
+- folate: u µg
+- iron: u mg
+- calcium: u mg
+- magnesium: u mg
+- potassium: u mg
+- zinc: u mg
+- selenium: u µg
+- omega3: ISKLJUČIVO u GRAMIMA (g), NIKAD u miligramima! Primjer: 100 mg = 0.1, 20 mg = 0.02. Kava, čaj, voda, kruh, riža, voće i većina mliječnih proizvoda imaju 0 g Omega-3! Samo masna riba (losos, srdele, skuša), orasi, chia/lanene sjemenke i omega-3 dodaci imaju značajan Omega-3.
+VAŽNO: Za svaki vitamin ili mineral kojeg u namirnici NEMA ili ga ima samo u zanemarivim tragovima, OBAVEZNO stavi 0. Nemoj izmišljati ni napuhavati vrijednosti.`;
+
+function parseMicroNumber(
+  val: unknown,
+  targetUnit: 'g' | 'mg' | 'ug',
+  key: keyof Omit<MicroNutrients, 'extra'>
+): number {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  }
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase().replace(',', '.');
+    const m = s.match(/(\d+(?:\.\d+)?)/);
+    if (!m) return 0;
+    const n = parseFloat(m[1]);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    if (/\biu\b|i\.j\.|\bij\b/.test(s)) {
+      if (key === 'vitaminD') return n * 0.025;
+      if (key === 'vitaminA') return n * 0.3;
+      if (key === 'vitaminE') return n * 0.67;
+    }
+    if (/µg|ug|mcg/.test(s)) {
+      if (targetUnit === 'ug') return n;
+      if (targetUnit === 'mg') return n / 1000;
+      return n / 1_000_000;
+    }
+    if (/mg/.test(s)) {
+      if (targetUnit === 'mg') return n;
+      if (targetUnit === 'g') return n / 1000;
+      return n * 1000;
+    }
+    if (/\bg\b/.test(s)) {
+      if (targetUnit === 'g') return n;
+      if (targetUnit === 'mg') return n * 1000;
+      return n * 1_000_000;
+    }
+    return n;
+  }
+  return 0;
+}
+
+function sanitizeMicros(
+  raw: unknown,
+  opts?: { isSupplement?: boolean; isPer100g?: boolean }
+): MicroNutrients {
+  if (!raw || typeof raw !== 'object') return {};
+  const obj = raw as Record<string, unknown>;
+  // Normalize snake_case / hyphenated keys if AI returns e.g. vitamin_c or omega_3
+  const norm: Record<string, unknown> = { ...obj };
+  for (const [k, v] of Object.entries(obj)) {
+    const camel = k.replace(/[-_]([a-z0-9])/gi, (_, c: string) => c.toUpperCase());
+    if (!(camel in norm)) norm[camel] = v;
+  }
+  const out: MicroNutrients = {};
+
+  const units: Record<keyof Omit<MicroNutrients, 'extra'>, 'g' | 'mg' | 'ug'> = {
+    vitaminA: 'ug',
+    vitaminC: 'mg',
+    vitaminD: 'ug',
+    vitaminE: 'mg',
+    vitaminB12: 'ug',
+    folate: 'ug',
+    iron: 'mg',
+    calcium: 'mg',
+    magnesium: 'mg',
+    potassium: 'mg',
+    zinc: 'mg',
+    selenium: 'ug',
+    omega3: 'g',
+  };
+
+  for (const key of Object.keys(units) as (keyof Omit<MicroNutrients, 'extra'>)[]) {
+    let v = parseMicroNumber(norm[key], units[key], key);
+    if (v <= 0) continue;
+    // Guard against Gemini accidentally returning omega3 in mg instead of g
+    const omega3Threshold = opts?.isPer100g ? 25 : 10;
+    if (key === 'omega3' && v > omega3Threshold) {
+      v = v / 1000;
+    }
+    // Guard against Gemini returning vitamin D in IU instead of µg for meals
+    if (key === 'vitaminD' && !opts?.isSupplement && v > 200) {
+      v = v * 0.025;
+    }
+    const precision = key === 'omega3' ? 100 : 10;
+    const rounded = Math.round(v * precision) / precision;
+    if (rounded > 0) {
+      out[key] = rounded;
+    }
+  }
+
+  if (Array.isArray(obj.extra)) {
+    const cleanExtra = obj.extra
+      .filter((x): x is { name?: unknown; amount?: unknown } => Boolean(x && typeof x === 'object'))
+      .map((x) => ({
+        name: String(x.name || '').trim(),
+        amount: String(x.amount || '').trim(),
+      }))
+      .filter((x) => x.name && x.amount && !/^0(\s*[a-zµ]+)?$/i.test(x.amount));
+    if (cleanExtra.length > 0) {
+      out.extra = cleanExtra;
+    }
+  }
+
+  return out;
+}
+
+function safeNonNeg(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
 export interface MealAnalysisResult {
@@ -188,10 +316,15 @@ export interface MealAnalysisResult {
   ingredientsSummary: string;
 }
 
-export async function analyzeMealPhoto(base64Image: string, apiKey: string): Promise<MealAnalysisResult> {
-  const prompt = `Ti si stručni nutricionist za hrvatsku aplikaciju Mamavita. Analiziraj fotografiju obroka i vrati ISKLJUČIVO valjani JSON objekt bez dodatnog teksta.
+export async function analyzeMealPhoto(
+  base64Images: string | string[],
+  apiKey: string
+): Promise<MealAnalysisResult> {
+  const prompt = `Ti si stručni nutricionist za hrvatsku aplikaciju Mamavita. Analiziraj fotografiju (ili više fotografija iz različitih kutova) obroka ili napitka i vrati ISKLJUČIVO valjani JSON objekt bez dodatnog teksta.
 Sve nazive napiši prirodnim hrvatskim jezikom.
-Procijeni ukupnu težinu porcije na tanjuru u gramima, kalorije, makronutrijente i sve bitne vitamine i minerale koje ovaj obrok sadrži.
+Ako su priložene 2 ili više fotografija, kombiniraj sve informacije s njih (npr. glavno jelo + prilog/salata ili više kutova istog obroka — nemoj dvostruko brojati isti tanjur ako je samo drugi kut).
+Procijeni ukupnu težinu porcije u gramima/ml, kalorije, makronutrijente i realne vitamine i minerale koje ovaj obrok/napitak sadrži.
+${MICROS_UNIT_RULES}
 JSON shema:
 {
   "mealName": "Kratak jasan naziv obroka na hrvatskom (npr. Piletina na žaru s rižom i salatom)",
@@ -215,13 +348,24 @@ JSON shema:
     "potassium": 520,
     "zinc": 2.4,
     "selenium": 28,
-    "omega3": 0.2,
+    "omega3": 0,
     "extra": [{"name": "Vitamin B6", "amount": "0.5 mg"}]
   }
 }
-Koristi realne brojeve za prikazanu porciju (ne po 100g, nego za cijeli prikazani obrok). Izostavi ili stavi 0 za nutrijente kojih nema.`;
+Koristi realne brojeve za prikazanu porciju (ne po 100g, nego za cijeli prikazani obrok).`;
 
-  return callGeminiVision<MealAnalysisResult>(base64Image, prompt, apiKey);
+  const res = await callGeminiVision<MealAnalysisResult>(base64Images, prompt, apiKey);
+  return {
+    mealName: String(res.mealName || 'Obrok').trim(),
+    grams: Math.max(1, Math.round(safeNonNeg(res.grams, 200))),
+    calories: Math.round(safeNonNeg(res.calories)),
+    protein: Math.round(safeNonNeg(res.protein) * 10) / 10,
+    carbs: Math.round(safeNonNeg(res.carbs) * 10) / 10,
+    fat: Math.round(safeNonNeg(res.fat) * 10) / 10,
+    fiber: Math.round(safeNonNeg(res.fiber) * 10) / 10,
+    ingredientsSummary: String(res.ingredientsSummary || '').trim(),
+    micros: sanitizeMicros(res.micros),
+  };
 }
 
 export interface LabelAnalysisResult {
@@ -238,10 +382,14 @@ export interface LabelAnalysisResult {
   microsPer100g: MicroNutrients;
 }
 
-export async function analyzeFoodLabelPhoto(base64Image: string, apiKey: string): Promise<LabelAnalysisResult> {
+export async function analyzeFoodLabelPhoto(
+  base64Images: string | string[],
+  apiKey: string
+): Promise<LabelAnalysisResult> {
   const prompt = `Ti si stručni asistent za čitanje deklaracija i popisa sastojaka hrane za hrvatsku aplikaciju Mamavita.
-Pročitaj fotografiju deklaracije / hranjivih vrijednosti i/ili popisa sastojaka proizvoda.
-VAŽNO: Pažljivo izvuci SVE vitamine i minerale koji pišu na deklaraciji ili u sastojcima (npr. Vitamin C, Vitamin D, B12, B6, Niacin, Folna kiselina, Kalcij, Željezo, Magnezij, Kalij, Cink, Selen, Omega-3, Jod, Biotin itd.).
+Pročitaj fotografiju (ili više fotografija — npr. prednja strana ambalaže + poleđina s tablicom hranjivih vrijednosti i sastojcima) proizvoda.
+VAŽNO: Spoji informacije sa SVIH priloženih fotografija i pažljivo izvuci SVE vitamine i minerale koji pišu na deklaraciji ili u sastojcima (npr. Vitamin C, Vitamin D, B12, B6, Niacin, Folna kiselina, Kalcij, Željezo, Magnezij, Kalij, Cink, Selen, Omega-3, Jod, Biotin itd.) preračunate na 100 g / 100 ml proizvoda.
+${MICROS_UNIT_RULES}
 Vrati ISKLJUČIVO valjani JSON bez dodatnog teksta:
 {
   "name": "Naziv proizvoda na hrvatskom",
@@ -273,7 +421,21 @@ Vrati ISKLJUČIVO valjani JSON bez dodatnog teksta:
 }
 Ako je na slici samo popis sastojaka bez tablice kalorija, procijeni realne vrijednosti na 100 g na temelju sastojaka.`;
 
-  return callGeminiVision<LabelAnalysisResult>(base64Image, prompt, apiKey);
+  const res = await callGeminiVision<LabelAnalysisResult>(base64Images, prompt, apiKey);
+  return {
+    ...res,
+    name: String(res.name || 'Skenirani proizvod').trim(),
+    brand: res.brand ? String(res.brand).trim() : undefined,
+    servingSizeG: Math.max(1, Math.round(safeNonNeg(res.servingSizeG, 100))),
+    servingLabel: String(res.servingLabel || `${res.servingSizeG || 100} g`).trim(),
+    caloriesPer100g: Math.round(safeNonNeg(res.caloriesPer100g)),
+    proteinPer100g: Math.round(safeNonNeg(res.proteinPer100g) * 10) / 10,
+    carbsPer100g: Math.round(safeNonNeg(res.carbsPer100g) * 10) / 10,
+    fatPer100g: Math.round(safeNonNeg(res.fatPer100g) * 10) / 10,
+    fiberPer100g: Math.round(safeNonNeg(res.fiberPer100g) * 10) / 10,
+    ingredientsText: String(res.ingredientsText || '').trim(),
+    microsPer100g: sanitizeMicros(res.microsPer100g, { isPer100g: true }),
+  };
 }
 
 async function callGeminiText<T>(prompt: string, apiKey: string): Promise<T> {
@@ -282,10 +444,12 @@ async function callGeminiText<T>(prompt: string, apiKey: string): Promise<T> {
 
 export async function analyzeMealText(description: string, apiKey: string): Promise<MealAnalysisResult> {
   const prompt = `Ti si stručni nutricionist za hrvatsku aplikaciju Mamavita.
-Korisnica je opisala što je pojela: "${description}"
-Procijeni realnu težinu porcije, kalorije, makronutrijente i vitamine/minerale. Vrati ISKLJUČIVO valjani JSON:
+Korisnica je opisala što je pojela ili popila: "${description}"
+Procijeni realnu ukupnu težinu porcije (u gramima ili ml), kalorije, makronutrijente i realne vitamine i minerale ZA CIJELU OPISANU PORCIJU (ne po 100g).
+${MICROS_UNIT_RULES}
+Vrati ISKLJUČIVO valjani JSON:
 {
-  "mealName": "Kratak jasan naziv obroka na hrvatskom",
+  "mealName": "Kratak jasan naziv obroka ili napitka na hrvatskom",
   "grams": 250,
   "calories": 380,
   "protein": 22,
@@ -296,10 +460,22 @@ Procijeni realnu težinu porcije, kalorije, makronutrijente i vitamine/minerale.
   "micros": {
     "vitaminA": 0, "vitaminC": 0, "vitaminD": 0, "vitaminE": 0, "vitaminB12": 0,
     "folate": 0, "iron": 0, "calcium": 0, "magnesium": 0, "potassium": 0,
-    "zinc": 0, "selenium": 0, "omega3": 0
+    "zinc": 0, "selenium": 0, "omega3": 0,
+    "extra": []
   }
 }`;
-  return callGeminiText<MealAnalysisResult>(prompt, apiKey);
+  const res = await callGeminiText<MealAnalysisResult>(prompt, apiKey);
+  return {
+    mealName: String(res.mealName || description.slice(0, 40)).trim(),
+    grams: Math.max(1, Math.round(safeNonNeg(res.grams, 200))),
+    calories: Math.round(safeNonNeg(res.calories)),
+    protein: Math.round(safeNonNeg(res.protein) * 10) / 10,
+    carbs: Math.round(safeNonNeg(res.carbs) * 10) / 10,
+    fat: Math.round(safeNonNeg(res.fat) * 10) / 10,
+    fiber: Math.round(safeNonNeg(res.fiber) * 10) / 10,
+    ingredientsSummary: String(res.ingredientsSummary || '').trim(),
+    micros: sanitizeMicros(res.micros),
+  };
 }
 
 export interface PillAnalysisResult {
@@ -314,10 +490,13 @@ export interface PillAnalysisResult {
   micros?: MicroNutrients;
 }
 
-export async function analyzePillPhoto(base64Image: string, apiKey: string): Promise<PillAnalysisResult> {
-  const prompt = `Analiziraj fotografiju kutije ili bočice lijeka, vitamina ili dodatka prehrani za hrvatsku aplikaciju Mamavita.
-Pažljivo pročitaj naziv, brend, dozu, oblik, KOLIKO KOMADA ima u pakiranju (boxSize — npr. 30, 60, 20) i SVE vitamine i minerale po jednoj dozi (micros).
-Napomena za jedinice u micros: vitaminD u µg (npr. 2000 IU = 50 µg), vitaminC u mg, vitaminB12 u µg, vitaminA u µg, vitaminE u mg, folate u µg, iron u mg, calcium u mg, magnesium u mg, potassium u mg, zinc u mg, selenium u µg, omega3 u g.
+export async function analyzePillPhoto(
+  base64Images: string | string[],
+  apiKey: string
+): Promise<PillAnalysisResult> {
+  const prompt = `Analiziraj fotografiju (ili više fotografija — npr. prednja strana kutije i poleđina s tablicom sastojaka/vitamina) lijeka, vitamina ili dodatka prehrani za hrvatsku aplikaciju Mamavita.
+VAŽNO: Kombiniraj informacije sa SVIH priloženih fotografija! S prednje strane pročitaj naziv, brend i broj komada (boxSize), a s poleđine pažljivo pročitaj točnu dozu, upute i SVE vitamine i minerale po jednoj dozi (micros).
+${MICROS_UNIT_RULES}
 Vrati ISKLJUČIVO valjani JSON:
 {
   "name": "Naziv lijeka ili suplementa na hrvatskom",
@@ -331,12 +510,17 @@ Vrati ISKLJUČIVO valjani JSON:
   "micros": {
     "vitaminD": 0, "vitaminC": 0, "vitaminB12": 0, "vitaminA": 0, "vitaminE": 0,
     "folate": 0, "iron": 0, "calcium": 0, "magnesium": 0, "potassium": 0,
-    "zinc": 0, "selenium": 0, "omega3": 0
+    "zinc": 0, "selenium": 0, "omega3": 0,
+    "extra": []
   }
 }
 Dopuštene vrijednosti za suggestedTimes: "jutro", "podne", "vecer", "spavanje", "po_potrebi".`;
 
-  return callGeminiVision<PillAnalysisResult>(base64Image, prompt, apiKey);
+  const res = await callGeminiVision<PillAnalysisResult>(base64Images, prompt, apiKey);
+  return {
+    ...res,
+    micros: sanitizeMicros(res.micros, { isSupplement: true }),
+  };
 }
 
 export interface SkincareAnalysisResult {
@@ -350,8 +534,12 @@ export interface SkincareAnalysisResult {
   note: string;
 }
 
-export async function analyzeSkincarePhoto(base64Image: string, apiKey: string): Promise<SkincareAnalysisResult> {
-  const prompt = `Analiziraj fotografiju proizvoda za njegu kože (krema, serum, čistač, SPF, tonik, maska...) za hrvatsku aplikaciju Mamavita.
+export async function analyzeSkincarePhoto(
+  base64Images: string | string[],
+  apiKey: string
+): Promise<SkincareAnalysisResult> {
+  const prompt = `Analiziraj fotografiju (ili više fotografija — npr. prednja strana i poleđina sa sastojcima) proizvoda za njegu kože (krema, serum, čistač, SPF, tonik, maska...) za hrvatsku aplikaciju Mamavita.
+Kombiniraj naziv i brend s prednje strane te ključne sastojke i PAO rok (npr. 12M) s poleđine.
 Vrati ISKLJUČIVO valjani JSON na jednostavnom, razumljivom hrvatskom jeziku:
 {
   "name": "Naziv proizvoda",
@@ -364,5 +552,5 @@ Vrati ISKLJUČIVO valjani JSON na jednostavnom, razumljivom hrvatskom jeziku:
   "note": "Kratak savjet za nanošenje na hrvatskom"
 }`;
 
-  return callGeminiVision<SkincareAnalysisResult>(base64Image, prompt, apiKey);
+  return callGeminiVision<SkincareAnalysisResult>(base64Images, prompt, apiKey);
 }

@@ -5,26 +5,25 @@ function num(val: unknown): number {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : 0;
 }
 
-// Open Food Facts stores some micronutrients in grams per 100g; convert cleanly to mg / µg
+// Open Food Facts API v2 stores *_100g mass micronutrients in grams (SI base unit),
+// while *_unit is only the display unit from the label (e.g. "mg" or "µg").
 function parseOffMicros(n: Record<string, unknown>): MicroNutrients {
   const micros: MicroNutrients = {};
 
   const toMg = (key: string) => {
     const val = Number(n[`${key}_100g`]);
     if (!Number.isFinite(val) || val <= 0) return undefined;
-    const unit = String(n[`${key}_unit`] || 'g').toLowerCase();
-    if (unit === 'mg') return Math.round(val * 10) / 10;
-    if (unit === 'µg' || unit === 'ug' || unit === 'mcg') return Math.round((val / 1000) * 10) / 10;
-    return Math.round(val * 1000 * 10) / 10; // grams -> mg
+    // In OFF, *_100g is in grams (e.g. 0.12 = 120 mg). If val > 10, treat as already in mg.
+    const mg = val <= 10 ? val * 1000 : val;
+    return Math.round(mg * 10) / 10;
   };
 
   const toUg = (key: string) => {
     const val = Number(n[`${key}_100g`]);
     if (!Number.isFinite(val) || val <= 0) return undefined;
-    const unit = String(n[`${key}_unit`] || 'g').toLowerCase();
-    if (unit === 'µg' || unit === 'ug' || unit === 'mcg') return Math.round(val * 10) / 10;
-    if (unit === 'mg') return Math.round(val * 1000 * 10) / 10;
-    return Math.round(val * 1_000_000 * 10) / 10; // grams -> µg
+    // In OFF, *_100g is in grams (e.g. 0.000005 = 5 µg). If val > 0.05, treat as already in µg.
+    const ug = val <= 0.05 ? val * 1_000_000 : val;
+    return Math.round(ug * 10) / 10;
   };
 
   micros.vitaminC = toMg('vitamin-c');
@@ -41,9 +40,11 @@ function parseOffMicros(n: Record<string, unknown>): MicroNutrients {
   micros.folate = toUg('folates') ?? toUg('vitamin-b9');
   micros.selenium = toUg('selenium');
 
-  const omega3 = Number(n['omega-3-fat_100g']);
-  if (Number.isFinite(omega3) && omega3 > 0) {
-    micros.omega3 = Math.round(omega3 * 10) / 10;
+  const omega3Raw = Number(n['omega-3-fat_100g']);
+  if (Number.isFinite(omega3Raw) && omega3Raw > 0) {
+    const o3Unit = String(n['omega-3-fat_unit'] || 'g').toLowerCase();
+    const o3g = o3Unit === 'mg' && omega3Raw > 30 ? omega3Raw / 1000 : omega3Raw;
+    micros.omega3 = Math.round(o3g * 100) / 100;
   }
 
   const extra: { name: string; amount: string }[] = [];

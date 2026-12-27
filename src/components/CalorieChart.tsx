@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MealEntry } from '../types';
 import { getTodayKey, shiftDateKey } from '../services/storage';
 
@@ -58,6 +58,9 @@ export const CalorieChart: React.FC<CalorieChartProps> = ({
   }, [meals, daysCount, today, mode]);
 
   const [selectedIdx, setSelectedIdx] = useState<number>(daysCount - 1);
+  useEffect(() => {
+    setSelectedIdx(daysCount - 1);
+  }, [daysCount]);
   const safeIdx = Math.min(selectedIdx, series.length - 1);
   const selected = series[safeIdx];
 

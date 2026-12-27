@@ -143,17 +143,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     reader.readAsText(file);
   }
 
-  const goalInput = (label: string, key: keyof AppSettings, unit: string) => (
+  const goalInput = (label: string, key: keyof AppSettings, unit: string, fallback = 0) => (
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-bold text-[#030303]">{label}</span>
       <div className="flex items-center gap-1.5">
         <input
           type="number"
-          value={settings[key] as number}
+          value={(settings[key] as number | undefined) ?? fallback}
           onChange={(e) => onUpdateSettings({ [key]: Math.max(0, Number(e.target.value) || 0) } as Partial<AppSettings>)}
           className="w-20 text-center py-2 rounded-xl bg-[#F3F3F5] font-extrabold text-sm outline-none"
         />
-        <span className="text-xs text-[#5E645C] w-10">{unit}</span>
+        <span className="text-xs text-[#5E645C] w-12">{unit}</span>
       </div>
     </div>
   );
@@ -316,6 +316,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {goalInput('Ugljikohidrati', 'dailyCarbsGoal', 'g')}
         {goalInput('Masti', 'dailyFatGoal', 'g')}
         {goalInput('Voda', 'dailyWaterGoal', 'čaša')}
+        {goalInput('Koraci', 'dailyStepGoal', 'koraka', 6000)}
       </Section>
 
       {/* === AI KEY === */}

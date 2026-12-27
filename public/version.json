@@ -1,8 +1,11 @@
 {
-  "version": "1.4.2",
-  "releaseDate": "2026-12-15",
+  "version": "1.5.0",
+  "releaseDate": "2026-12-27",
   "notes": [
-    "Stalni potpis APK paketa — buduća ažuriranja instaliraju se izravno bez brisanja aplikacije",
-    "Automatski odabir aktivnog Gemini AI modela + Testiraj ključ u Postavkama"
+    "Moj dan: AI prijedlog kalorija s potvrdom, automatsko čišćenje teksta i popravljen glasovni unos",
+    "Točniji vitamini i minerali (ispravljen Omega-3 i jedinice) + detaljan prikaz makroa i vitamina klikom na svaki obrok",
+    "Novi odjeljak Moji čajevi s preporukom kad ih piti + Brazilski orah se automatski upisuje u prehranu",
+    "Veća hrvatska baza jela (pileći batak, 11 vrsta juha...) + AI procjena izravno u pretrazi obroka",
+    "Slikanje do 4 fotografije (prednja i stražnja strana kutije), sinkronizacija koraka s mobitelom i čaše vode"
   ]
 }

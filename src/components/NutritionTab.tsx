@@ -23,6 +23,7 @@ import {
   MEAL_TYPE_LABELS,
   MICRONUTRIENT_DEFS,
   ScannerMode,
+  TeaItem,
 } from '../types';
 import {
   formatCroatianDate,
@@ -35,9 +36,11 @@ import {
 } from '../services/storage';
 import { CROATIAN_FOODS } from '../data/croatianFoods';
 import { searchOpenFoodFactsHr } from '../services/openFoodFacts';
+import { analyzeMealText, MealAnalysisResult } from '../services/gemini';
 import { CalorieChart } from './CalorieChart';
 import { WaterCard } from './WaterCard';
 import { BrazilNutCard } from './BrazilNutCard';
+import { TeaCard } from './TeaCard';
 import { DraggableItem, DraggableStack } from './DraggableStack';
 
 interface NutritionTabProps {
@@ -51,9 +54,13 @@ interface NutritionTabProps {
   onToggleBrazilNut: () => void;
   onSetBrazilNutCount: (count: number) => void;
   onReorderCards: (newOrder: string[]) => void;
+  onAddTea: (tea: Omit<TeaItem, 'id' | 'createdAt'>) => void;
+  onDeleteTea: (teaId: string) => void;
+  onDrinkTea: (tea: TeaItem) => void;
+  onGoToSettings: () => void;
 }
 
-const DEFAULT_NUTRITION_ORDER = ['chart', 'macros', 'tiles', 'water', 'nut', 'vitamins', 'meals'];
+const DEFAULT_NUTRITION_ORDER = ['chart', 'macros', 'tiles', 'water', 'nut', 'teas', 'vitamins', 'meals'];
 
 function fmtHr(n: number): string {
   return Math.round(n).toLocaleString('hr-HR');
@@ -69,6 +76,10 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   onChangeWater,
   onToggleBrazilNut,
   onReorderCards,
+  onAddTea,
+  onDeleteTea,
+  onDrinkTea,
+  onGoToSettings,
 }) => {
   const { settings } = data;
   const meta = getDailyMeta(data, dateKey);
@@ -80,6 +91,10 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const [query, setQuery] = useState('');
   const [onlineResults, setOnlineResults] = useState<FoodProduct[]>([]);
   const [searchingOnline, setSearchingOnline] = useState(false);
+  const [aiEstimating, setAiEstimating] = useState(false);
+  const [aiEstimate, setAiEstimate] = useState<MealAnalysisResult | null>(null);
+  const [aiEstimateGrams, setAiEstimateGrams] = useState(250);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(null);
   const [selectedGrams, setSelectedGrams] = useState(100);
   const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
@@ -95,14 +110,15 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const totalFat = Math.round(todayMeals.reduce((acc, m) => acc + m.fat, 0));
   const totalFiber = Math.round(todayMeals.reduce((acc, m) => acc + m.fiber, 0));
 
+  const hasBrazilNutMeal = todayMeals.some((m) => m.id === `brazil-nut-${dateKey}`);
   const dailyMicros = useMemo(
     () =>
       sumMicros(
         [...todayMeals.map((m) => m.micros), ...getTakenPillMicros(data, dateKey)],
-        meta.brazilNutDone,
+        meta.brazilNutDone && !hasBrazilNutMeal,
         1
       ),
-    [todayMeals, data, dateKey, meta.brazilNutDone]
+    [todayMeals, data, dateKey, meta.brazilNutDone, hasBrazilNutMeal]
   );
 
   const allLocalFoods = useMemo(
@@ -132,9 +148,54 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     }
   }
 
+  async function handleAiEstimateQuery() {
+    const q = query.trim();
+    if (q.length < 2) return;
+    setAiEstimating(true);
+    setAiError(null);
+    setAiEstimate(null);
+    try {
+      const res = await analyzeMealText(q, settings.geminiApiKey);
+      setAiEstimate(res);
+      setAiEstimateGrams(res.grams || 250);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'MISSING_API_KEY') {
+        setAiError('MISSING_API_KEY');
+      } else {
+        setAiError(msg || 'Nije uspjela AI procjena.');
+      }
+    } finally {
+      setAiEstimating(false);
+    }
+  }
+
+  function confirmAddAiEstimate() {
+    if (!aiEstimate) return;
+    const f = aiEstimateGrams / (aiEstimate.grams || 250);
+    onAddMeal({
+      date: dateKey,
+      mealType: searchMealType,
+      name: aiEstimate.mealName.trim() || query.trim(),
+      grams: aiEstimateGrams,
+      calories: Math.round(aiEstimate.calories * f),
+      protein: Math.round(aiEstimate.protein * f * 10) / 10,
+      carbs: Math.round(aiEstimate.carbs * f * 10) / 10,
+      fat: Math.round(aiEstimate.fat * f * 10) / 10,
+      fiber: Math.round(aiEstimate.fiber * f * 10) / 10,
+      micros: scaleMicros(aiEstimate.micros, f),
+      ingredientsText: aiEstimate.ingredientsSummary,
+    });
+    setSearchOpen(false);
+    setAiEstimate(null);
+    setQuery('');
+  }
+
   function openSearchFor(mt: MealType) {
     setSearchMealType(mt);
     setSelectedProduct(null);
+    setAiEstimate(null);
+    setAiError(null);
     setOnlineResults([]);
     setQuery('');
     setSearchOpen(true);
@@ -299,6 +360,19 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       content: <BrazilNutCard done={meta.brazilNutDone} onToggle={onToggleBrazilNut} />,
     },
     {
+      id: 'teas',
+      content: (
+        <TeaCard
+          teas={data.teas || []}
+          todayMeals={todayMeals}
+          dateKey={dateKey}
+          onAddTea={onAddTea}
+          onDeleteTea={onDeleteTea}
+          onDrinkTea={onDrinkTea}
+        />
+      ),
+    },
+    {
       id: 'vitamins',
       content: (
         <div className="fresh-card p-[18px]">
@@ -420,37 +494,54 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                     (d) => (item.micros?.[d.key] || 0) > 0
                   );
                   const pctGoal = Math.round((item.calories / Math.max(1, settings.dailyCalorieGoal)) * 100);
+                  const macroTotal = item.protein + item.carbs + item.fat;
+                  const pPct = macroTotal > 0 ? Math.round((item.protein / macroTotal) * 100) : 33;
+                  const cPct = macroTotal > 0 ? Math.round((item.carbs / macroTotal) * 100) : 34;
                   return (
                     <div key={item.id} className="py-3 first:pt-1 last:pb-0">
-                      <div className="grid grid-cols-[46px_1fr_auto] gap-3 items-center">
-                        <div
-                          className="w-[46px] h-[46px] rounded-full shrink-0"
-                          style={{
-                            background: 'conic-gradient(#b9e36a 0 38%, #ffb86b 0 68%, #7fb069 0)',
-                            boxShadow: 'inset 0 0 0 10px #fff, 0 0 0 1px rgba(20,40,28,0.08)',
-                          }}
-                        />
+                      <div className="grid grid-cols-[1fr_auto] gap-2 items-center">
                         <button
                           type="button"
                           onClick={() => setExpandedMealId(isExpanded ? null : item.id)}
-                          className="text-left min-w-0"
+                          className="grid grid-cols-[46px_1fr] gap-3 items-center text-left min-w-0"
                         >
-                          <b className="block text-[15px] font-extrabold text-[#14281c] truncate">
-                            {item.name}
-                          </b>
-                          <small className="block text-[12px] font-semibold text-[#6b7b70]">
-                            {MEAL_TYPE_LABELS[item.mealType].label} · P {item.protein} · U {item.carbs} · M {item.fat} g
-                          </small>
+                          <div
+                            className="w-[46px] h-[46px] rounded-full shrink-0"
+                            style={{
+                              background:
+                                macroTotal > 0
+                                  ? `conic-gradient(#3f8a2a 0 ${pPct}%, #e8a317 ${pPct}% ${pPct + cPct}%, #ef7b5b ${pPct + cPct}% 100%)`
+                                  : '#eef2ea',
+                              boxShadow: 'inset 0 0 0 10px #fff, 0 0 0 1px rgba(20,40,28,0.08)',
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <b className="flex items-center gap-1 text-[15px] font-extrabold text-[#14281c]">
+                              <span className="truncate">{item.name}</span>
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4 text-[#6b7b70] shrink-0" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 text-[#6b7b70] shrink-0" />
+                              )}
+                            </b>
+                            <small className="block text-[12px] font-semibold text-[#6b7b70]">
+                              {MEAL_TYPE_LABELS[item.mealType].label} · {item.grams} g · P {item.protein} · U {item.carbs} · M {item.fat} g
+                            </small>
+                          </div>
                         </button>
                         <div className="flex items-center gap-2">
-                          <div className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedMealId(isExpanded ? null : item.id)}
+                            className="text-right"
+                          >
                             <div className="text-[19px] font-extrabold tracking-[-0.02em] leading-none text-[#14281c]">
                               {fmtHr(item.calories)}
                             </div>
                             <small className="block text-[11px] font-semibold text-[#6b7b70] mt-0.5">
                               {pctGoal}% cilja
                             </small>
-                          </div>
+                          </button>
                           <button
                             type="button"
                             onClick={() => onDeleteMeal(item.id)}
@@ -462,34 +553,71 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                         </div>
                       </div>
 
-                      {isExpanded &&
-                        (itemMicros.length > 0 || (item.micros?.extra?.length || 0) > 0 || item.ingredientsText) && (
-                          <div className="mt-2.5 pl-[58px] space-y-1.5">
-                            {item.ingredientsText && (
-                              <p className="text-[11.5px] text-[#6b7b70]">
-                                <strong>Sastojci:</strong> {item.ingredientsText}
-                              </p>
-                            )}
-                            <div className="flex flex-wrap gap-1">
-                              {itemMicros.map((d) => (
-                                <span
-                                  key={d.key}
-                                  className="px-2 py-0.5 rounded-full bg-[#f4f7f0] text-[11px] font-semibold text-[#14281c]"
-                                >
-                                  {d.emoji} {d.label}: {item.micros?.[d.key]} {d.unit}
-                                </span>
-                              ))}
-                              {item.micros?.extra?.map((ex, i) => (
-                                <span
-                                  key={i}
-                                  className="px-2 py-0.5 rounded-full bg-[#e4f2c3] text-[11px] font-semibold text-[#2f6b2a]"
-                                >
-                                  ✨ {ex.name}: {ex.amount}
-                                </span>
-                              ))}
+                      {isExpanded && (
+                        <div className="mt-3 rounded-2xl bg-[#f4f7f0] p-3.5 space-y-3">
+                          {/* Macros breakdown */}
+                          <div className="grid grid-cols-4 gap-1.5 text-center">
+                            <div className="bg-white rounded-xl py-2 px-1">
+                              <div className="text-sm font-extrabold text-[#3f8a2a]">{item.protein} g</div>
+                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Proteini</div>
+                            </div>
+                            <div className="bg-white rounded-xl py-2 px-1">
+                              <div className="text-sm font-extrabold text-[#c27a00]">{item.carbs} g</div>
+                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Ugljikoh.</div>
+                            </div>
+                            <div className="bg-white rounded-xl py-2 px-1">
+                              <div className="text-sm font-extrabold text-[#d95b3c]">{item.fat} g</div>
+                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Masti</div>
+                            </div>
+                            <div className="bg-white rounded-xl py-2 px-1">
+                              <div className="text-sm font-extrabold text-[#2eaa94]">{item.fiber} g</div>
+                              <div className="text-[10.5px] font-semibold text-[#6b7b70]">Vlakna</div>
                             </div>
                           </div>
-                        )}
+
+                          {/* Vitamins & Minerals */}
+                          <div>
+                            <p className="text-[11.5px] font-extrabold text-[#2f6b2a] mb-1.5">
+                              Vitamini i minerali u ovom obroku:
+                            </p>
+                            {itemMicros.length > 0 || (item.micros?.extra?.length || 0) > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {itemMicros.map((d) => {
+                                  const val = item.micros?.[d.key] || 0;
+                                  const microPct = Math.round((val / d.dailyGoal) * 100);
+                                  return (
+                                    <span
+                                      key={d.key}
+                                      className="px-2.5 py-1 rounded-full bg-white text-[11px] font-bold text-[#14281c] border border-[#14281c]/6"
+                                    >
+                                      {d.emoji} {d.label}: {val} {d.unit}{' '}
+                                      <span className="text-[#2f6b2a]">({microPct}%)</span>
+                                    </span>
+                                  );
+                                })}
+                                {item.micros?.extra?.map((ex, i) => (
+                                  <span
+                                    key={i}
+                                    className="px-2.5 py-1 rounded-full bg-[#e4f2c3] text-[11px] font-bold text-[#2f6b2a]"
+                                  >
+                                    ✨ {ex.name}: {ex.amount}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-[11.5px] font-medium text-[#6b7b70]">
+                                Nema zabilježenih vitamina i minerala za ovaj obrok.
+                              </p>
+                            )}
+                          </div>
+
+                          {item.ingredientsText && (
+                            <p className="text-[11.5px] text-[#6b7b70] pt-1 border-t border-[#14281c]/8">
+                              <strong>Sastojci:</strong> {item.ingredientsText}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -573,7 +701,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
               </button>
             </div>
 
-            {!selectedProduct ? (
+            {!selectedProduct && !aiEstimate ? (
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {/* Quick Photo / Barcode / Label buttons right inside Doručak/Ručak/Večera/Međuobrok */}
                 <div className="grid grid-cols-3 gap-2">
@@ -617,27 +745,70 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                   <input
                     type="text"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Traži npr. sarma, jogurt, jabuka, Dukat..."
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      if (aiError) setAiError(null);
+                    }}
+                    placeholder="Traži npr. pileći batak, juha od bundeve, sarma..."
                     className="w-full pl-11 pr-4 py-3.5 rounded-full bg-white text-sm font-semibold outline-none shadow-xs focus:ring-2 focus:ring-[#3f8a2a]"
                     autoFocus
                   />
                 </div>
 
                 {query.trim().length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={handleSearchOnline}
-                    disabled={searchingOnline}
-                    className="w-full py-3 px-4 rounded-full bg-[#e4f2c3] text-[#2f6b2a] font-bold text-xs flex items-center justify-center gap-2"
-                  >
-                    {searchingOnline ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Search className="w-4 h-4" />
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={handleAiEstimateQuery}
+                      disabled={aiEstimating}
+                      className="w-full py-3 px-4 rounded-full bg-[#14281c] text-white font-extrabold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
+                    >
+                      {aiEstimating ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4 text-[#b9e36a]" />
+                      )}
+                      {aiEstimating
+                        ? 'AI procjenjuje kalorije i vitamine...'
+                        : `Procijeni s AI: "${query.trim()}"`}
+                    </button>
+
+                    {aiError && (
+                      <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-950 flex items-center justify-between gap-2">
+                        <span>
+                          {aiError === 'MISSING_API_KEY'
+                            ? 'Za AI procjenu unesi besplatni Gemini ključ u Postavkama.'
+                            : aiError}
+                        </span>
+                        {aiError === 'MISSING_API_KEY' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchOpen(false);
+                              onGoToSettings();
+                            }}
+                            className="underline font-extrabold shrink-0"
+                          >
+                            Postavke
+                          </button>
+                        )}
+                      </div>
                     )}
-                    Pretraži i online hrvatsku bazu (Open Food Facts) za "{query}"
-                  </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSearchOnline}
+                      disabled={searchingOnline}
+                      className="w-full py-2.5 px-4 rounded-full bg-[#e4f2c3] text-[#2f6b2a] font-bold text-xs flex items-center justify-center gap-2"
+                    >
+                      {searchingOnline ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Search className="w-4 h-4" />
+                      )}
+                      Pretraži i online hrvatsku bazu (Open Food Facts) za "{query}"
+                    </button>
+                  </div>
                 )}
 
                 {onlineResults.length > 0 && (
@@ -693,7 +864,130 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                   ))}
                 </div>
               </div>
-            ) : (
+            ) : aiEstimate ? (
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                <div className="fresh-card p-5 space-y-4">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setAiEstimate(null)}
+                      className="text-xs font-bold text-[#2f6b2a] mb-1"
+                    >
+                      ← Natrag na pretragu
+                    </button>
+                    <span className="block text-[10.5px] font-extrabold uppercase tracking-wider text-[#2f6b2a]">
+                      AI procjena obroka
+                    </span>
+                    <input
+                      type="text"
+                      value={aiEstimate.mealName}
+                      onChange={(e) => setAiEstimate({ ...aiEstimate, mealName: e.target.value })}
+                      className="w-full text-lg font-extrabold text-[#14281c] bg-transparent border-b border-[#14281c]/12 pb-1 mt-0.5 outline-none"
+                    />
+                    {aiEstimate.ingredientsSummary && (
+                      <p className="text-xs text-[#6b7b70] mt-1">{aiEstimate.ingredientsSummary}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between bg-[#f4f6f1] rounded-2xl p-3">
+                    <span className="text-sm font-bold">Količina (g / ml):</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAiEstimateGrams(Math.max(10, aiEstimateGrams - 25))}
+                        className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        value={aiEstimateGrams}
+                        onChange={(e) => setAiEstimateGrams(Math.max(1, Number(e.target.value) || 0))}
+                        className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAiEstimateGrams(aiEstimateGrams + 25)}
+                        className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const f = aiEstimateGrams / (aiEstimate.grams || 250);
+                    const scaled = scaleMicros(aiEstimate.micros, f);
+                    const activeMicros = MICRONUTRIENT_DEFS.filter((d) => (scaled[d.key] || 0) > 0);
+                    return (
+                      <>
+                        <div className="grid grid-cols-4 gap-2 text-center">
+                          <div className="bg-[#e4f2c3] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold text-[#14281c]">
+                              {Math.round(aiEstimate.calories * f)}
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#2f6b2a]">kcal</div>
+                          </div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold">
+                              {Math.round(aiEstimate.protein * f * 10) / 10}g
+                            </div>
+                            <div className="text-[11px] text-[#6b7b70]">Proteini</div>
+                          </div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold">
+                              {Math.round(aiEstimate.carbs * f * 10) / 10}g
+                            </div>
+                            <div className="text-[11px] text-[#6b7b70]">Ugljikoh.</div>
+                          </div>
+                          <div className="bg-[#f4f6f1] rounded-2xl p-2.5">
+                            <div className="text-base font-extrabold">
+                              {Math.round(aiEstimate.fat * f * 10) / 10}g
+                            </div>
+                            <div className="text-[11px] text-[#6b7b70]">Masti</div>
+                          </div>
+                        </div>
+
+                        {(activeMicros.length > 0 || (scaled.extra?.length || 0) > 0) && (
+                          <div className="bg-[#f4f7f0] rounded-2xl p-3 space-y-1.5">
+                            <p className="text-xs font-bold text-[#2f6b2a]">
+                              Vitamini i minerali u ovoj porciji:
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {activeMicros.map((d) => (
+                                <span
+                                  key={d.key}
+                                  className="px-2.5 py-1 rounded-full bg-white text-xs font-semibold"
+                                >
+                                  {d.emoji} {d.label}: {scaled[d.key]} {d.unit}
+                                </span>
+                              ))}
+                              {scaled.extra?.map((ex, i) => (
+                                <span
+                                  key={i}
+                                  className="px-2.5 py-1 rounded-full bg-[#e4f2c3] text-xs font-semibold text-[#2f6b2a]"
+                                >
+                                  ✨ {ex.name}: {ex.amount}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  <button
+                    type="button"
+                    onClick={confirmAddAiEstimate}
+                    className="fresh-btn-primary w-full h-[52px] font-extrabold text-[15px] flex items-center justify-center gap-2"
+                  >
+                    <Check className="w-5 h-5" />
+                    Potvrdi i dodaj u {MEAL_TYPE_LABELS[searchMealType].label}
+                  </button>
+                </div>
+              </div>
+            ) : selectedProduct ? (
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 <div className="fresh-card p-5 space-y-4">
                   <div>
@@ -824,7 +1118,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                   </button>
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       )}

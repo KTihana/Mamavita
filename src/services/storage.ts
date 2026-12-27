@@ -90,6 +90,7 @@ export function createInitialData(): MamavitaData {
     skincareLogs: {},
     exercises: [],
     measurements: [],
+    teas: [],
   };
 }
 
@@ -108,6 +109,7 @@ export function loadData(): MamavitaData {
       skincare: (parsed.skincare || []).filter(notSample),
       exercises: Array.isArray(parsed.exercises) ? parsed.exercises : [],
       measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
+      teas: Array.isArray(parsed.teas) ? parsed.teas : [],
       settings: {
         ...DEFAULT_SETTINGS,
         ...(parsed.settings || {}),
@@ -166,7 +168,7 @@ export function inferPillMicros(name: string, dosage: string): MicroNutrients {
   if (/foln|folat|b9/.test(n)) {
     micros.folate = Math.round((rawVal || 400) * 10) / 10;
   }
-  if (/magnezij|mg\b/.test(n)) {
+  if (/magnezij|magnesium/.test(n) || (!/\d\s*mg\b/.test(n) && /\bmg\b/.test(n))) {
     micros.magnesium = Math.round((rawVal || 300) * 10) / 10;
   }
   if (/kalcij/.test(n)) {
@@ -228,7 +230,9 @@ export function scaleMicros(micros: MicroNutrients | undefined, factor: number):
   for (const def of MICRONUTRIENT_DEFS) {
     const val = micros[def.key];
     if (typeof val === 'number' && !Number.isNaN(val) && val > 0) {
-      result[def.key] = Math.round(val * factor * 10) / 10;
+      const precision = def.key === 'omega3' ? 100 : 10;
+      const scaled = Math.round(val * factor * precision) / precision;
+      if (scaled > 0) result[def.key] = scaled;
     }
   }
   if (micros.extra && micros.extra.length > 0) {
@@ -249,13 +253,31 @@ export function sumMicros(
     if (!m) continue;
     for (const def of MICRONUTRIENT_DEFS) {
       const v = m[def.key];
-      if (typeof v === 'number' && !Number.isNaN(v)) {
-        total[def.key] = Math.round(((total[def.key] || 0) + v) * 10) / 10;
+      if (typeof v === 'number' && !Number.isNaN(v) && v > 0) {
+        const precision = def.key === 'omega3' ? 100 : 10;
+        total[def.key] = Math.round(((total[def.key] || 0) + v) * precision) / precision;
       }
     }
     if (m.extra) {
       for (const ex of m.extra) {
-        if (ex.name) extraMap.set(ex.name, ex.amount);
+        if (!ex.name || !ex.amount) continue;
+        const prev = extraMap.get(ex.name);
+        if (!prev) {
+          extraMap.set(ex.name, ex.amount);
+        } else {
+          // If both have matching numeric + unit (e.g. "0.5 mg" + "0.3 mg"), sum them
+          const m1 = prev.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+          const m2 = ex.amount.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+          if (m1 && m2 && m1[2].toLowerCase() === m2[2].toLowerCase()) {
+            const sum =
+              Math.round(
+                (parseFloat(m1[1].replace(',', '.')) + parseFloat(m2[1].replace(',', '.'))) * 10
+              ) / 10;
+            extraMap.set(ex.name, m1[2] ? `${sum} ${m1[2]}` : String(sum));
+          } else {
+            extraMap.set(ex.name, ex.amount);
+          }
+        }
       }
     }
   }

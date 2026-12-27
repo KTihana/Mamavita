@@ -116,7 +116,8 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   const [analysisStep, setAnalysisStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [missingKey, setMissingKey] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [capturedPhotos, setCapturedPhotos] = useState<{ base64: string; dataUrl: string }[]>([]);
+  const previewUrl = capturedPhotos[0]?.dataUrl || null;
 
   // Barcode state (native BarcodeDetector — 0 KB!)
   const [manualBarcode, setManualBarcode] = useState('');
@@ -205,7 +206,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   function resetState() {
     setError(null);
     setMissingKey(false);
-    setPreviewUrl(null);
+    setCapturedPhotos([]);
     setMealResult(null);
     setFoodProduct(null);
     setPillDraft(null);
@@ -315,24 +316,43 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   }
 
   async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
+    if (files.length === 0) return;
+
+    setError(null);
+    setMissingKey(false);
+
+    try {
+      const remaining = Math.max(0, 4 - capturedPhotos.length);
+      const toProcess = files.slice(0, remaining);
+      const compressed = await Promise.all(toProcess.map((f) => compressImageFile(f)));
+      setCapturedPhotos((prev) => [...prev, ...compressed].slice(0, 4));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Greška pri učitavanju fotografije.';
+      setError(msg);
+    }
+  }
+
+  function removeCapturedPhoto(idx: number) {
+    setCapturedPhotos((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  async function handleAnalyzeCapturedPhotos() {
+    if (capturedPhotos.length === 0) return;
+    const base64List = capturedPhotos.map((p) => p.base64);
 
     setLoading(true);
     setError(null);
     setMissingKey(false);
 
     try {
-      const { base64, dataUrl } = await compressImageFile(file);
-      setPreviewUrl(dataUrl);
-
       if (mode === 'meal') {
-        const res = await analyzeMealPhoto(base64, apiKey);
+        const res = await analyzeMealPhoto(base64List, apiKey);
         setMealResult(res);
         setMealGrams(res.grams || 250);
       } else if (mode === 'label') {
-        const res: LabelAnalysisResult = await analyzeFoodLabelPhoto(base64, apiKey);
+        const res: LabelAnalysisResult = await analyzeFoodLabelPhoto(base64List, apiKey);
         const product: FoodProduct = {
           id: `ai-prod-${Date.now()}`,
           name: res.name || 'Skenirani proizvod',
@@ -352,7 +372,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
         setFoodProduct(product);
         setProductGrams(product.servingSizeG || 100);
       } else if (mode === 'pill') {
-        const res: PillAnalysisResult = await analyzePillPhoto(base64, apiKey);
+        const res: PillAnalysisResult = await analyzePillPhoto(base64List, apiKey);
         const box = Math.max(1, Math.round(res.boxSize || 30));
         setPillDraft({
           name: res.name || 'Tableta',
@@ -368,7 +388,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
           micros: res.micros || inferPillMicros(res.name || '', res.dosage || ''),
         });
       } else if (mode === 'skincare') {
-        const res: SkincareAnalysisResult = await analyzeSkincarePhoto(base64, apiKey);
+        const res: SkincareAnalysisResult = await analyzeSkincarePhoto(base64List, apiKey);
         setSkinDraft({
           name: res.name || 'Proizvod za njegu',
           brand: res.brand || '',
@@ -534,6 +554,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
             ref={galleryInputRef}
             type="file"
             accept="image/*"
+            multiple
             className="hidden"
             onChange={handleFileSelected}
           />
@@ -634,39 +655,117 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
             </div>
           )}
 
-          {/* Initial Capture UI */}
+          {/* Initial Capture UI (supports 1 to 4 photos, e.g. front + back of a box) */}
           {!loading && !hasResult && mode !== 'barcode' && (
             <div className="bg-white rounded-3xl p-5 space-y-4 text-center shadow-sm">
-              <div className="w-20 h-20 mx-auto rounded-full bg-[#DDEFB5] flex items-center justify-center text-[#4A8B2C]">
-                <Camera className="w-10 h-10" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-base text-[#030303]">
-                  {mode === 'meal' && 'Uslikaj svoj obrok'}
-                  {mode === 'label' && 'Uslikaj deklaraciju i sastojke'}
-                  {mode === 'pill' && 'Uslikaj kutiju tableta'}
-                  {mode === 'skincare' && 'Uslikaj proizvod za njegu kože'}
-                </h3>
-                <p className="text-xs text-[#5E645C] mt-1">{activeTabInfo.hint}</p>
-              </div>
-              <div className="grid grid-cols-1 gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="w-full py-4 rounded-2xl bg-[#030303] text-white font-bold text-base flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform"
-                >
-                  <Camera className="w-5 h-5" />
-                  Otvori kameru i uslikaj
-                </button>
-                <button
-                  type="button"
-                  onClick={() => galleryInputRef.current?.click()}
-                  className="w-full py-3.5 rounded-2xl bg-[#F3F3F5] text-[#030303] font-bold text-sm flex items-center justify-center gap-2"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                  Odaberi sliku iz galerije
-                </button>
-              </div>
+              {capturedPhotos.length === 0 ? (
+                <>
+                  <div className="w-20 h-20 mx-auto rounded-full bg-[#DDEFB5] flex items-center justify-center text-[#4A8B2C]">
+                    <Camera className="w-10 h-10" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-[#030303]">
+                      {mode === 'meal' && 'Uslikaj svoj obrok'}
+                      {mode === 'label' && 'Uslikaj deklaraciju i sastojke'}
+                      {mode === 'pill' && 'Uslikaj kutiju tableta (prednja i stražnja strana)'}
+                      {mode === 'skincare' && 'Uslikaj proizvod za njegu kože'}
+                    </h3>
+                    <p className="text-xs text-[#5E645C] mt-1">
+                      {activeTabInfo.hint} Možeš dodati do 4 fotografije (npr. prednja i stražnja strana).
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="w-full py-4 rounded-2xl bg-[#030303] text-white font-bold text-base flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform"
+                    >
+                      <Camera className="w-5 h-5" />
+                      Otvori kameru i uslikaj
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="w-full py-3.5 rounded-2xl bg-[#F3F3F5] text-[#030303] font-bold text-sm flex items-center justify-center gap-2"
+                    >
+                      <ImageIcon className="w-4 h-4" />
+                      Odaberi slike iz galerije
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-4 text-left">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-extrabold text-base text-[#14281c]">
+                        Snimljene fotografije ({capturedPhotos.length}/4)
+                      </h3>
+                      <p className="text-xs text-[#6b7b70]">
+                        {capturedPhotos.length === 1
+                          ? 'Možeš dodati i poleđinu / drugu sliku ili odmah pokrenuti analizu.'
+                          : 'AI će spojiti podatke sa svih fotografija zajedno.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {capturedPhotos.map((photo, idx) => (
+                      <div key={idx} className="relative rounded-2xl overflow-hidden bg-[#f4f6f1] aspect-[4/3]">
+                        <img
+                          src={photo.dataUrl}
+                          alt={`Fotografija ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-[#14281c]/75 text-white text-[10.5px] font-bold">
+                          {idx === 0 && mode !== 'meal'
+                            ? '1. Prednja'
+                            : idx === 1 && mode !== 'meal'
+                            ? '2. Poleđina'
+                            : `${idx + 1}. Slika`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeCapturedPhoto(idx)}
+                          aria-label="Ukloni sliku"
+                          className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/65 text-white flex items-center justify-center"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {capturedPhotos.length < 4 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="py-3 px-3 rounded-2xl bg-[#e4f2c3] text-[#2f6b2a] font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                      >
+                        <Camera className="w-4 h-4" />
+                        + Slikaj još ({capturedPhotos.length === 1 && mode !== 'meal' ? 'poleđina' : 'slika'})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => galleryInputRef.current?.click()}
+                        className="py-3 px-3 rounded-2xl bg-[#f4f6f1] text-[#14281c] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                      >
+                        <ImageIcon className="w-4 h-4" />
+                        + Iz galerije
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleAnalyzeCapturedPhotos}
+                    className="w-full py-4 rounded-2xl bg-[#14281c] text-white font-extrabold text-base flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-md"
+                  >
+                    <Check className="w-5 h-5" />
+                    Analiziraj ({capturedPhotos.length} {capturedPhotos.length === 1 ? 'fotografija' : 'fotografije'})
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

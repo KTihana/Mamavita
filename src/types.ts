@@ -216,6 +216,25 @@ export interface AppSettings {
   nutritionCardOrder?: string[];
 }
 
+export type TeaTimeSlot = 'jutro' | 'nakon_obroka' | 'poslijepodne' | 'vecer' | 'bilo_kada';
+
+export const TEA_TIME_LABELS: Record<TeaTimeSlot, { label: string; emoji: string }> = {
+  jutro: { label: 'Ujutro', emoji: '🌅' },
+  nakon_obroka: { label: 'Nakon obroka', emoji: '🍽️' },
+  poslijepodne: { label: 'Poslijepodne', emoji: '☀️' },
+  vecer: { label: 'Navečer', emoji: '🌙' },
+  bilo_kada: { label: 'Bilo kada', emoji: '✨' },
+};
+
+export interface TeaItem {
+  id: string;
+  name: string;
+  suggestedTime: TeaTimeSlot;
+  suggestionReason: string;
+  micros?: MicroNutrients;
+  createdAt: number;
+}
+
 export interface MamavitaData {
   settings: AppSettings;
   customProducts: FoodProduct[];
@@ -227,6 +246,7 @@ export interface MamavitaData {
   skincareLogs: Record<string, Record<string, boolean>>; // date -> `${itemId}__${slot}` -> done
   exercises: ExerciseEntry[];
   measurements: BodyMeasurement[];
+  teas: TeaItem[];
 }
 
 export type ActiveTab = 'danas' | 'prehrana' | 'tablete' | 'njega' | 'postavke';

@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Footprints, Play, Square, Plus, Trash2, Scale, Ruler, Flame } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Footprints, RefreshCw, Plus, Trash2, Scale, Ruler, Flame, Smartphone, Check } from 'lucide-react';
 import { BodyMeasurement, ExerciseEntry, MamavitaData } from '../types';
-import { formatCroatianDate, getDailyMeta } from '../services/storage';
+import { formatCroatianDate, getDailyMeta, getTodayKey } from '../services/storage';
+import { isNativeStepSyncSupported, syncPhoneSteps } from '../services/steps';
 
 interface FitnessPanelProps {
   section: 'aktivnost' | 'mjere';
@@ -37,13 +38,14 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
   const meta = getDailyMeta(data, dateKey);
   const steps = meta.steps || 0;
   const stepGoal = data.settings.dailyStepGoal || 6000;
+  const isToday = dateKey === getTodayKey();
+  const nativeSupported = isNativeStepSyncSupported();
 
-  // Live phone accelerometer step counter
-  const [tracking, setTracking] = useState(false);
-  const [sensorMsg, setSensorMsg] = useState<string | null>(null);
-  const stepsRef = useRef(steps);
-  stepsRef.current = steps;
-  const lastPeakRef = useRef(0);
+  // Phone step sync state
+  const [syncing, setSyncing] = useState(false);
+  const [syncState, setSyncState] = useState<'idle' | 'synced' | 'needs_permission' | 'unavailable'>('idle');
+  const [editingSteps, setEditingSteps] = useState(false);
+  const [stepsDraft, setStepsDraft] = useState('');
 
   // Exercise form
   const [exName, setExName] = useState('Hodanje');
@@ -59,51 +61,41 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
   const [thighCm, setThighCm] = useState('');
   const [showMoreMeasures, setShowMoreMeasures] = useState(false);
 
-  useEffect(() => {
-    if (!tracking) return;
-
-    const handleMotion = (e: DeviceMotionEvent) => {
-      const acc = e.accelerationIncludingGravity;
-      if (!acc || acc.x == null || acc.y == null || acc.z == null) return;
-      const mag = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
-      const now = Date.now();
-      // Detect step peak (~11.8 m/s² threshold, min 340ms between steps)
-      if (mag > 11.8 && now - lastPeakRef.current > 340) {
-        lastPeakRef.current = now;
-        onUpdateSteps(stepsRef.current + 1);
-      }
-    };
-
-    window.addEventListener('devicemotion', handleMotion);
-    return () => window.removeEventListener('devicemotion', handleMotion);
-  }, [tracking, onUpdateSteps]);
-
-  async function toggleStepTracking() {
-    setSensorMsg(null);
-    if (tracking) {
-      setTracking(false);
+  const handleSyncSteps = useCallback(async () => {
+    if (!nativeSupported || !isToday) {
+      setSyncState('unavailable');
       return;
     }
-    if (typeof DeviceMotionEvent === 'undefined') {
-      setSensorMsg('Senzor pokreta nije dostupan na ovom uređaju. Korake možeš upisati ručno.');
-      return;
-    }
-    const dme = DeviceMotionEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof dme.requestPermission === 'function') {
-      try {
-        const perm = await dme.requestPermission();
-        if (perm !== 'granted') {
-          setSensorMsg('Dozvola za senzor pokreta nije odobrena.');
-          return;
+    setSyncing(true);
+    try {
+      const res = await syncPhoneSteps();
+      if (!res.available) {
+        setSyncState('unavailable');
+      } else if (!res.permissionGranted) {
+        setSyncState('needs_permission');
+      } else {
+        setSyncState('synced');
+        if (res.steps > 0) {
+          onUpdateSteps(res.steps);
         }
-      } catch {
-        setSensorMsg('Nije moguće uključiti senzor pokreta.');
-        return;
       }
+    } finally {
+      setSyncing(false);
     }
-    setTracking(true);
+  }, [nativeSupported, isToday, onUpdateSteps]);
+
+  useEffect(() => {
+    if (section === 'aktivnost' && isToday && nativeSupported) {
+      handleSyncSteps();
+    }
+  }, [section, isToday, nativeSupported, handleSyncSteps]);
+
+  function handleSaveManualSteps() {
+    const parsed = parseInt(stepsDraft.replace(/\D/g, ''), 10);
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      onUpdateSteps(parsed);
+    }
+    setEditingSteps(false);
   }
 
   const todayExercises = data.exercises.filter((e) => e.date === dateKey);
@@ -202,32 +194,81 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-[1.3fr_1fr] gap-2">
-            <button
-              type="button"
-              onClick={toggleStepTracking}
-              className={`h-11 rounded-full font-extrabold text-[13px] flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${
-                tracking
-                  ? 'bg-red-500 text-white'
-                  : 'bg-[#14281c] text-white shadow-[0_6px_14px_rgba(20,40,28,0.2)]'
-              }`}
-            >
-              {tracking ? <Square className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              {tracking ? 'Brojim korake...' : 'Pokreni brojač'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onUpdateSteps(steps + 500)}
-              className="h-11 rounded-full bg-[#f4f7f0] text-[#14281c] font-extrabold text-[13px] active:scale-95 transition-transform"
-            >
-              + 500 koraka
-            </button>
+          {/* Phone sync status & controls (no "Pokreni brojač" button) */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            {nativeSupported && isToday ? (
+              syncState === 'needs_permission' ? (
+                <button
+                  type="button"
+                  onClick={handleSyncSteps}
+                  disabled={syncing}
+                  className="flex-1 h-10 rounded-full bg-[#14281c] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  Dozvoli sinkronizaciju s mobitelom
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2f6b2a] bg-[#f4f7f0] px-3 py-1.5 rounded-full truncate">
+                    <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                    {syncState === 'unavailable'
+                      ? 'Senzor koraka nije dostupan'
+                      : 'Automatski sinkronizirano s mobitelom'}
+                  </span>
+                  {syncState !== 'unavailable' && (
+                    <button
+                      type="button"
+                      onClick={handleSyncSteps}
+                      disabled={syncing}
+                      aria-label="Osvježi korake"
+                      className="w-9 h-9 rounded-full bg-[#f4f7f0] text-[#14281c] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                    </button>
+                  )}
+                </div>
+              )
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6b7b70]">
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                Automatska sinkronizacija radi u Android aplikaciji
+              </span>
+            )}
+
+            {!editingSteps && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStepsDraft(String(steps));
+                  setEditingSteps(true);
+                }}
+                className="px-3 h-9 rounded-full bg-[#f4f7f0] text-[#14281c] font-bold text-xs shrink-0"
+              >
+                Uredi
+              </button>
+            )}
           </div>
 
-          {sensorMsg && <p className="text-xs font-semibold text-[#b36a00]">{sensorMsg}</p>}
-          <p className="text-[11px] text-[#6b7b70]">
-            Savjet: Pokreni brojač kad kreneš u šetnju s mobitelom u džepu (web preglednik broji korake dok je ekran uključen), ili dodaj ručno.
-          </p>
+          {editingSteps && (
+            <div className="flex items-center gap-2 bg-[#f4f6f1] rounded-2xl p-2.5">
+              <input
+                type="number"
+                inputMode="numeric"
+                value={stepsDraft}
+                onChange={(e) => setStepsDraft(e.target.value)}
+                placeholder="Broj koraka"
+                className="flex-1 bg-white rounded-xl px-3 py-2 text-sm font-extrabold text-[#14281c] outline-none"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={handleSaveManualSteps}
+                className="h-9 px-3.5 rounded-xl bg-[#14281c] text-white text-xs font-extrabold flex items-center gap-1"
+              >
+                <Check className="w-3.5 h-3.5" /> Spremi
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Log Exercise Card */}

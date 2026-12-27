@@ -21,11 +21,13 @@ import {
   PillTimeSlot,
   PILL_TIME_LABELS,
   ScannerMode,
+  TeaItem,
 } from '../types';
 import { formatCroatianHeaderDate, getDailyMeta, getGreetingHr } from '../services/storage';
 import { CalorieChart } from './CalorieChart';
 import { WaterCard } from './WaterCard';
 import { BrazilNutCard } from './BrazilNutCard';
+import { TeaCard } from './TeaCard';
 import { DailyJournalCard } from './DailyJournalCard';
 import { DraggableItem, DraggableStack } from './DraggableStack';
 
@@ -42,9 +44,12 @@ interface HomeTabProps {
   onUpdateJournal: (text: string) => void;
   onUpdateMood: (mood: DailyNutritionMeta['mood']) => void;
   onAddMeal: (meal: Omit<MealEntry, 'id' | 'createdAt'>) => void;
+  onAddTea: (tea: Omit<TeaItem, 'id' | 'createdAt'>) => void;
+  onDeleteTea: (teaId: string) => void;
+  onDrinkTea: (tea: TeaItem) => void;
 }
 
-const DEFAULT_HOME_ORDER = ['hero', 'journal', 'water', 'nut', 'pills', 'chart', 'skincare'];
+const DEFAULT_HOME_ORDER = ['hero', 'journal', 'water', 'nut', 'teas', 'pills', 'chart', 'skincare'];
 const RING_R = 58;
 const RING_C = 2 * Math.PI * RING_R;
 
@@ -65,6 +70,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onUpdateJournal,
   onUpdateMood,
   onAddMeal,
+  onAddTea,
+  onDeleteTea,
+  onDrinkTea,
 }) => {
   const { settings } = data;
   const todayMeals = data.meals.filter((m) => m.date === dateKey);
@@ -260,6 +268,19 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     {
       id: 'nut',
       content: <BrazilNutCard done={meta.brazilNutDone} onToggle={onToggleBrazilNut} />,
+    },
+    {
+      id: 'teas',
+      content: (
+        <TeaCard
+          teas={data.teas || []}
+          todayMeals={todayMeals}
+          dateKey={dateKey}
+          onAddTea={onAddTea}
+          onDeleteTea={onDeleteTea}
+          onDrinkTea={onDrinkTea}
+        />
+      ),
     },
     {
       id: 'pills',

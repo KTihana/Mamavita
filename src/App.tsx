@@ -16,8 +16,10 @@ import {
   ScannerMode,
   SkincareItem,
   SkincareRoutineSlot,
+  TeaItem,
 } from './types';
 import { getDailyMeta, getTodayKey, loadData, saveData } from './services/storage';
+import { isNativeStepSyncSupported, subscribePhoneSteps, syncPhoneSteps } from './services/steps';
 import { sendLocalNotification } from './services/notifications';
 import {
   compareVersions,
@@ -92,6 +94,52 @@ export default function App() {
     return () => clearInterval(id);
   }, [tab]);
 
+  // Automatic phone step counter sync (Android hardware pedometer)
+  useEffect(() => {
+    if (!isNativeStepSyncSupported()) return;
+
+    const applySteps = (steps: number, date?: string) => {
+      if (steps <= 0) return;
+      const key = date || getTodayKey();
+      setData((d) => {
+        const cur = getDailyMeta(d, key);
+        if ((cur.steps || 0) === steps) return d;
+        return {
+          ...d,
+          dailyMeta: { ...d.dailyMeta, [key]: { ...cur, steps } },
+        };
+      });
+    };
+
+    const doSync = () => {
+      syncPhoneSteps().then((res) => {
+        if (res.available && res.permissionGranted) {
+          applySteps(res.steps, res.date);
+        }
+      });
+    };
+
+    doSync();
+
+    let unsub: (() => void) | null = null;
+    subscribePhoneSteps((res) => {
+      if (res.available && res.permissionGranted) {
+        applySteps(res.steps, res.date);
+      }
+    }).then((fn) => {
+      unsub = fn;
+    });
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') doSync();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      unsub?.();
+    };
+  }, []);
+
   const update = useCallback((fn: (d: MamavitaData) => MamavitaData) => setData((d) => fn(d)), []);
 
   // ---------- Settings ----------
@@ -118,7 +166,19 @@ export default function App() {
       };
     });
 
-  const deleteMeal = (id: string) => update((d) => ({ ...d, meals: d.meals.filter((m) => m.id !== id) }));
+  const deleteMeal = (id: string) =>
+    update((d) => {
+      const removed = d.meals.find((m) => m.id === id);
+      let dailyMeta = d.dailyMeta;
+      if (removed && removed.id.startsWith('brazil-nut-')) {
+        const key = removed.date;
+        dailyMeta = {
+          ...d.dailyMeta,
+          [key]: { ...getDailyMeta(d, key), brazilNutDone: false },
+        };
+      }
+      return { ...d, dailyMeta, meals: d.meals.filter((m) => m.id !== id) };
+    });
 
   const patchMeta = (key: string, patch: Partial<ReturnType<typeof getDailyMeta>>) =>
     update((d) => ({
@@ -131,10 +191,69 @@ export default function App() {
     patchMeta(dateKey, { waterGlasses: Math.max(0, Math.min(20, meta.waterGlasses + delta)) });
   };
 
-  const toggleBrazilNut = () => {
-    const meta = getDailyMeta(data, dateKey);
-    patchMeta(dateKey, { brazilNutDone: !meta.brazilNutDone });
-  };
+  const toggleBrazilNutForDate = (key: string) =>
+    update((d) => {
+      const meta = getDailyMeta(d, key);
+      const nextDone = !meta.brazilNutDone;
+      const nutMealId = `brazil-nut-${key}`;
+      let meals = d.meals.filter((m) => m.id !== nutMealId);
+      if (nextDone) {
+        meals = [
+          ...meals,
+          {
+            id: nutMealId,
+            date: key,
+            mealType: 'meduobrok',
+            name: 'Brazilski orah (1 kom)',
+            grams: 5,
+            calories: 33,
+            protein: 0.7,
+            carbs: 0.6,
+            fat: 3.4,
+            fiber: 0.4,
+            micros: {
+              selenium: 95.9,
+              magnesium: 18.8,
+              vitaminE: 0.3,
+              zinc: 0.2,
+              calcium: 8,
+              potassium: 33,
+            },
+            ingredientsText: '1 brazilski orah (5 g) — prirodni izvor selena',
+            createdAt: Date.now(),
+          },
+        ];
+      }
+      return {
+        ...d,
+        meals,
+        dailyMeta: { ...d.dailyMeta, [key]: { ...meta, brazilNutDone: nextDone } },
+      };
+    });
+
+  const toggleBrazilNut = () => toggleBrazilNutForDate(dateKey);
+
+  // ---------- Teas ----------
+  const addTea = (tea: Omit<TeaItem, 'id' | 'createdAt'>) =>
+    update((d) => ({ ...d, teas: [...d.teas, { ...tea, id: uid(), createdAt: Date.now() }] }));
+
+  const deleteTea = (teaId: string) =>
+    update((d) => ({ ...d, teas: d.teas.filter((t) => t.id !== teaId) }));
+
+  const drinkTeaForDate = (key: string, tea: TeaItem) =>
+    addMeal({
+      date: key,
+      mealType: 'meduobrok',
+      name: `Čaj: ${tea.name}`,
+      grams: 250,
+      calories: 2,
+      protein: 0,
+      carbs: 0.4,
+      fat: 0,
+      fiber: 0,
+      micros: tea.micros,
+      ingredientsText: `1 šalica (250 ml) · ${tea.suggestionReason}`,
+    });
 
   // ---------- Pills ----------
   const addPill = (pill: Omit<PillItem, 'id' | 'createdAt'>) =>
@@ -369,10 +488,7 @@ export default function App() {
             updateAvailable={updateStatus === 'available'}
             onNavigate={navigate}
             onOpenScanner={openScanner}
-            onToggleBrazilNut={() => {
-              const k = getTodayKey();
-              patchMeta(k, { brazilNutDone: !getDailyMeta(data, k).brazilNutDone });
-            }}
+            onToggleBrazilNut={() => toggleBrazilNutForDate(getTodayKey())}
             onChangeWater={(delta) => {
               const k = getTodayKey();
               const meta = getDailyMeta(data, k);
@@ -383,6 +499,9 @@ export default function App() {
             onUpdateJournal={(text) => patchMeta(getTodayKey(), { journalText: text })}
             onUpdateMood={(mood) => patchMeta(getTodayKey(), { mood })}
             onAddMeal={addMeal}
+            onAddTea={addTea}
+            onDeleteTea={deleteTea}
+            onDrinkTea={(tea) => drinkTeaForDate(getTodayKey(), tea)}
           />
         )}
         <Suspense fallback={null}>
@@ -398,6 +517,10 @@ export default function App() {
               onToggleBrazilNut={toggleBrazilNut}
               onSetBrazilNutCount={(n) => patchMeta(dateKey, { brazilNutCount: n })}
               onReorderCards={(newOrder) => updateSettings({ nutritionCardOrder: newOrder })}
+              onAddTea={addTea}
+              onDeleteTea={deleteTea}
+              onDrinkTea={(tea) => drinkTeaForDate(dateKey, tea)}
+              onGoToSettings={() => navigate('postavke')}
             />
           )}
           {tab === 'tablete' && (
