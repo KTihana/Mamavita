@@ -234,7 +234,7 @@ function parseMicroNumber(
   return 0;
 }
 
-function sanitizeMicros(
+export function sanitizeMicros(
   raw: unknown,
   opts?: { isSupplement?: boolean; isPer100g?: boolean }
 ): MicroNutrients {

@@ -12,6 +12,7 @@ import {
   Flower2,
 } from 'lucide-react';
 import {
+  BloodPressureEntry,
   BodyMeasurement,
   ExerciseEntry,
   MamavitaData,
@@ -36,6 +37,8 @@ interface SkincareTabProps {
   onDeleteExercise: (id: string) => void;
   onAddMeasurement: (m: Omit<BodyMeasurement, 'id' | 'createdAt'>) => void;
   onDeleteMeasurement: (id: string) => void;
+  onAddBloodPressure: (bp: Omit<BloodPressureEntry, 'id' | 'createdAt'>) => void;
+  onDeleteBloodPressure: (id: string) => void;
 }
 
 const DAY_LABELS = ['Ned', 'Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub'];
@@ -53,8 +56,10 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
   onDeleteExercise,
   onAddMeasurement,
   onDeleteMeasurement,
+  onAddBloodPressure,
+  onDeleteBloodPressure,
 }) => {
-  const [section, setSection] = useState<'koza' | 'aktivnost' | 'mjere'>('koza');
+  const [section, setSection] = useState<'koza' | 'aktivnost' | 'mjere' | 'tlak'>('koza');
   const [view, setView] = useState<'rutina' | 'polica'>('rutina');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<SkincareItem | null>(null);
@@ -275,20 +280,21 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
         )}
       </div>
 
-      {/* Top 3-way Switcher: Njega kože | Aktivnost | Mjere */}
-      <div className="grid grid-cols-3 bg-[#e9eee4] rounded-full p-1">
+      {/* Top 4-way Switcher: Koža | Aktivnost | Težina | Tlak */}
+      <div className="grid grid-cols-4 bg-[#e9eee4] rounded-full p-1">
         {(
           [
-            ['koza', 'Njega kože'],
+            ['koza', 'Koža'],
             ['aktivnost', 'Aktivnost'],
             ['mjere', 'Težina'],
+            ['tlak', 'Tlak'],
           ] as const
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
             onClick={() => setSection(id)}
-            className={`py-2.5 px-2 rounded-full text-[13px] font-extrabold transition-all ${
+            className={`py-2.5 px-1.5 rounded-full text-[12.5px] font-extrabold transition-all ${
               section === id
                 ? 'bg-white text-[#14281c] shadow-[0_2px_8px_rgba(20,40,28,0.1)]'
                 : 'text-[#6b7b70]'
@@ -309,6 +315,8 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
           onDeleteExercise={onDeleteExercise}
           onAddMeasurement={onAddMeasurement}
           onDeleteMeasurement={onDeleteMeasurement}
+          onAddBloodPressure={onAddBloodPressure}
+          onDeleteBloodPressure={onDeleteBloodPressure}
         />
       ) : (
         <>

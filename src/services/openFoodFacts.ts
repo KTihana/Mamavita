@@ -7,7 +7,7 @@ function num(val: unknown): number {
 
 // Open Food Facts API v2 stores *_100g mass micronutrients in grams (SI base unit),
 // while *_unit is only the display unit from the label (e.g. "mg" or "µg").
-function parseOffMicros(n: Record<string, unknown>): MicroNutrients {
+export function parseOffMicros(n: Record<string, unknown>): MicroNutrients {
   const micros: MicroNutrients = {};
 
   const toMg = (key: string) => {

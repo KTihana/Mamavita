@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Footprints, RefreshCw, Plus, Trash2, Scale, Ruler, Flame, Smartphone, Check } from 'lucide-react';
-import { BodyMeasurement, ExerciseEntry, MamavitaData } from '../types';
+import { Footprints, RefreshCw, Plus, Trash2, Scale, Ruler, Flame, Smartphone, Check, HeartPulse } from 'lucide-react';
+import { BloodPressureEntry, BodyMeasurement, ExerciseEntry, MamavitaData } from '../types';
 import { formatCroatianDate, getDailyMeta, getTodayKey } from '../services/storage';
 import { isNativeStepSyncSupported, syncPhoneSteps } from '../services/steps';
+import { classifyBloodPressure } from '../utils/nutritionMath';
 
 interface FitnessPanelProps {
-  section: 'aktivnost' | 'mjere';
+  section: 'aktivnost' | 'mjere' | 'tlak';
   data: MamavitaData;
   dateKey: string;
   onUpdateSteps: (steps: number) => void;
@@ -13,6 +14,8 @@ interface FitnessPanelProps {
   onDeleteExercise: (id: string) => void;
   onAddMeasurement: (m: Omit<BodyMeasurement, 'id' | 'createdAt'>) => void;
   onDeleteMeasurement: (id: string) => void;
+  onAddBloodPressure: (bp: Omit<BloodPressureEntry, 'id' | 'createdAt'>) => void;
+  onDeleteBloodPressure: (id: string) => void;
 }
 
 const EXERCISE_PRESETS: { name: string; emoji: string; kcalPerMin: number }[] = [
@@ -34,6 +37,8 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
   onDeleteExercise,
   onAddMeasurement,
   onDeleteMeasurement,
+  onAddBloodPressure,
+  onDeleteBloodPressure,
 }) => {
   const meta = getDailyMeta(data, dateKey);
   const steps = meta.steps || 0;
@@ -60,6 +65,18 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
   const [armCm, setArmCm] = useState('');
   const [thighCm, setThighCm] = useState('');
   const [showMoreMeasures, setShowMoreMeasures] = useState(false);
+
+  // Blood pressure form
+  const nowTimeStr = () => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  const [bpSys, setBpSys] = useState('');
+  const [bpDia, setBpDia] = useState('');
+  const [bpPulse, setBpPulse] = useState('');
+  const [bpTime, setBpTime] = useState(nowTimeStr);
+  const [bpNote, setBpNote] = useState('');
+  const [bpError, setBpError] = useState<string | null>(null);
 
   const handleSyncSteps = useCallback(async () => {
     if (!nativeSupported || !isToday) {
@@ -147,6 +164,241 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
     setChestCm('');
     setArmCm('');
     setThighCm('');
+  }
+
+  function handleSaveBloodPressure() {
+    setBpError(null);
+    const sys = parseInt(bpSys.replace(/\D/g, ''), 10);
+    const dia = parseInt(bpDia.replace(/\D/g, ''), 10);
+    const pulse = parseInt(bpPulse.replace(/\D/g, ''), 10);
+
+    if (Number.isNaN(sys) || Number.isNaN(dia) || sys < 50 || sys > 260 || dia < 30 || dia > 180) {
+      setBpError('Unesi ispravan gornji (npr. 120) i donji tlak (npr. 80).');
+      return;
+    }
+    if (sys <= dia) {
+      setBpError('Gornji (sistolički) tlak mora biti veći od donjeg (dijastoličkog).');
+      return;
+    }
+
+    onAddBloodPressure({
+      date: dateKey,
+      time: bpTime || nowTimeStr(),
+      systolic: sys,
+      diastolic: dia,
+      pulse: !Number.isNaN(pulse) && pulse >= 30 && pulse <= 220 ? pulse : undefined,
+      note: bpNote.trim() || undefined,
+    });
+    setBpSys('');
+    setBpDia('');
+    setBpPulse('');
+    setBpNote('');
+    setBpTime(nowTimeStr());
+  }
+
+  if (section === 'tlak') {
+    const sortedBp = (data.bloodPressure || []).slice().sort((a, b) => b.createdAt - a.createdAt);
+    const latest = sortedBp[0];
+    const recent = sortedBp.slice(0, 7);
+    const avgSys =
+      recent.length >= 2
+        ? Math.round(recent.reduce((acc, x) => acc + x.systolic, 0) / recent.length)
+        : null;
+    const avgDia =
+      recent.length >= 2
+        ? Math.round(recent.reduce((acc, x) => acc + x.diastolic, 0) / recent.length)
+        : null;
+
+    return (
+      <div className="space-y-3.5">
+        {/* Latest BP Summary */}
+        {latest && (() => {
+          const status = classifyBloodPressure(latest.systolic, latest.diastolic);
+          return (
+            <div className="fresh-hero p-[18px] space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-[#2f6b2a]">Zadnje mjerenje tlaka</span>
+                  <div className="flex items-baseline gap-1.5 mt-0.5">
+                    <b className="text-[32px] font-extrabold text-[#14281c] leading-none">
+                      {latest.systolic}/{latest.diastolic}
+                    </b>
+                    <span className="text-sm font-bold text-[#2f6b2a]">mmHg</span>
+                  </div>
+                  <span className="text-xs font-semibold text-[#2f6b2a]">
+                    {formatCroatianDate(latest.date)} · {latest.time}
+                    {latest.pulse ? ` · ♥ ${latest.pulse}/min` : ''}
+                  </span>
+                </div>
+                <span
+                  className="px-3 py-1.5 rounded-full text-xs font-extrabold shrink-0"
+                  style={{ backgroundColor: status.bg, color: status.text }}
+                >
+                  {status.label}
+                </span>
+              </div>
+
+              {avgSys !== null && avgDia !== null && (
+                <div className="bg-white/70 rounded-2xl px-3 py-2 flex items-center justify-between text-xs font-bold text-[#14281c]">
+                  <span className="text-[#6b7b70]">Prosjek zadnjih {recent.length} mjerenja</span>
+                  <span>
+                    {avgSys}/{avgDia} mmHg
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Input Card */}
+        <div className="fresh-card p-[18px] space-y-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-[40px] h-[40px] rounded-[14px] bg-[#fde8e8] text-[#b91c1c] flex items-center justify-center shrink-0">
+              <HeartPulse className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-extrabold text-[#14281c]">Upiši krvni tlak</h3>
+              <p className="text-[12px] font-semibold text-[#6b7b70]">
+                Gornji, donji tlak i puls (neobavezno)
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="text-xs font-bold text-[#6b7b70]">Gornji (sistolički)</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={bpSys}
+                onChange={(e) => {
+                  setBpSys(e.target.value);
+                  if (bpError) setBpError(null);
+                }}
+                placeholder="npr. 120"
+                className="w-full mt-1 px-3.5 py-3 rounded-2xl bg-[#f4f6f1] font-extrabold text-base outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#6b7b70]">Donji (dijastolički)</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={bpDia}
+                onChange={(e) => {
+                  setBpDia(e.target.value);
+                  if (bpError) setBpError(null);
+                }}
+                placeholder="npr. 80"
+                className="w-full mt-1 px-3.5 py-3 rounded-2xl bg-[#f4f6f1] font-extrabold text-base outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="text-xs font-bold text-[#6b7b70]">Puls (otk/min)</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={bpPulse}
+                onChange={(e) => setBpPulse(e.target.value)}
+                placeholder="npr. 72"
+                className="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-[#f4f6f1] font-bold text-sm outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#6b7b70]">Vrijeme</label>
+              <input
+                type="time"
+                value={bpTime}
+                onChange={(e) => setBpTime(e.target.value)}
+                className="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-[#f4f6f1] font-bold text-sm outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-[#6b7b70]">Napomena (neobavezno)</label>
+            <input
+              type="text"
+              value={bpNote}
+              onChange={(e) => setBpNote(e.target.value)}
+              placeholder="npr. Ujutro u mirovanju, nakon lijeka..."
+              className="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-[#f4f6f1] text-sm font-medium outline-none"
+            />
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {['Ujutro', 'Navečer', 'U mirovanju', 'Nakon lijeka'].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setBpNote(chip)}
+                  className="px-2.5 py-1 rounded-full bg-[#f4f7f0] text-[11px] font-bold text-[#2f6b2a]"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {bpError && (
+            <p className="text-xs font-bold text-red-600 bg-red-50 rounded-xl px-3 py-2">{bpError}</p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleSaveBloodPressure}
+            className="fresh-btn-primary w-full h-12 font-extrabold text-[14.5px]"
+          >
+            Spremi mjerenje tlaka
+          </button>
+        </div>
+
+        {/* History */}
+        {sortedBp.length > 0 && (
+          <div className="fresh-card p-[18px]">
+            <h3 className="text-[16px] font-extrabold text-[#14281c] mb-2">
+              Povijest mjerenja tlaka ({sortedBp.length})
+            </h3>
+            <div className="divide-y divide-[#14281c]/8">
+              {sortedBp.slice(0, 30).map((b) => {
+                const status = classifyBloodPressure(b.systolic, b.diastolic);
+                return (
+                  <div key={b.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <b className="text-[15px] font-extrabold text-[#14281c]">
+                          {b.systolic}/{b.diastolic} mmHg
+                        </b>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold"
+                          style={{ backgroundColor: status.bg, color: status.text }}
+                        >
+                          {status.label}
+                        </span>
+                      </div>
+                      <small className="block text-xs font-semibold text-[#6b7b70] mt-0.5">
+                        {formatCroatianDate(b.date)} · {b.time}
+                        {b.pulse ? ` · ♥ ${b.pulse}/min` : ''}
+                        {b.note ? ` · ${b.note}` : ''}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteBloodPressure(b.id)}
+                      className="w-8 h-8 rounded-full text-[#6b7b70] hover:text-red-600 flex items-center justify-center shrink-0"
+                      aria-label="Obriši mjerenje tlaka"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 
   if (section === 'aktivnost') {

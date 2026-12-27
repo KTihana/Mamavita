@@ -3,6 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import {
   ActiveTab,
   AppSettings,
+  BloodPressureEntry,
   BodyMeasurement,
   ExerciseEntry,
   FoodProduct,
@@ -338,6 +339,18 @@ export default function App() {
   const deleteMeasurement = (id: string) =>
     update((d) => ({ ...d, measurements: d.measurements.filter((m) => m.id !== id) }));
 
+  const addBloodPressure = (bp: Omit<BloodPressureEntry, 'id' | 'createdAt'>) =>
+    update((d) => ({
+      ...d,
+      bloodPressure: [...(d.bloodPressure || []), { ...bp, id: uid(), createdAt: Date.now() }],
+    }));
+
+  const deleteBloodPressure = (id: string) =>
+    update((d) => ({
+      ...d,
+      bloodPressure: (d.bloodPressure || []).filter((b) => b.id !== id),
+    }));
+
   // ---------- Pill reminders (checked every 30s while the app is open / in background) ----------
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -557,6 +570,8 @@ export default function App() {
               onDeleteExercise={deleteExercise}
               onAddMeasurement={addMeasurement}
               onDeleteMeasurement={deleteMeasurement}
+              onAddBloodPressure={addBloodPressure}
+              onDeleteBloodPressure={deleteBloodPressure}
             />
           )}
           {tab === 'postavke' && (

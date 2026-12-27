@@ -267,6 +267,7 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
                   inputMode="numeric"
                   aria-label="Kalorije (kcal)"
                   value={kcal}
+                  onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => {
                     const v = Math.max(0, Number(e.target.value) || 0);
                     setSuggestion({ ...suggestion, calories: factor > 0 ? v / factor : v });

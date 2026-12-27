@@ -90,6 +90,7 @@ export function createInitialData(): MamavitaData {
     skincareLogs: {},
     exercises: [],
     measurements: [],
+    bloodPressure: [],
     teas: [],
   };
 }
@@ -109,6 +110,7 @@ export function loadData(): MamavitaData {
       skincare: (parsed.skincare || []).filter(notSample),
       exercises: Array.isArray(parsed.exercises) ? parsed.exercises : [],
       measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
+      bloodPressure: Array.isArray(parsed.bloodPressure) ? parsed.bloodPressure : [],
       teas: Array.isArray(parsed.teas) ? parsed.teas : [],
       settings: {
         ...DEFAULT_SETTINGS,

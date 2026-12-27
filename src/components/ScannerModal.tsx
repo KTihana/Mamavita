@@ -912,6 +912,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                           inputMode="numeric"
                           aria-label="Kalorije (kcal)"
                           value={Math.round(mealResult.calories * f)}
+                          onFocus={(e) => e.currentTarget.select()}
                           onChange={(e) => {
                             const v = Math.max(0, Number(e.target.value) || 0);
                             setMealResult({ ...mealResult, calories: f > 0 ? v / f : v });
@@ -1074,6 +1075,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                           inputMode="numeric"
                           aria-label="Kalorije (kcal)"
                           value={Math.round(foodProduct.calories * f)}
+                          onFocus={(e) => e.currentTarget.select()}
                           onChange={(e) => {
                             const v = Math.max(0, Number(e.target.value) || 0);
                             setFoodProduct({ ...foodProduct, calories: f > 0 ? v / f : v });

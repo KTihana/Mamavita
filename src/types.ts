@@ -120,6 +120,17 @@ export interface BodyMeasurement {
   createdAt: number;
 }
 
+export interface BloodPressureEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  systolic: number; // gornji (mmHg)
+  diastolic: number; // donji (mmHg)
+  pulse?: number; // otkucaji/min
+  note?: string;
+  createdAt: number;
+}
+
 export type PillTimeSlot = 'jutro' | 'podne' | 'vecer' | 'spavanje' | 'po_potrebi';
 
 export const PILL_TIME_LABELS: Record<PillTimeSlot, { label: string; emoji: string; defaultTime: string }> = {
@@ -246,6 +257,7 @@ export interface MamavitaData {
   skincareLogs: Record<string, Record<string, boolean>>; // date -> `${itemId}__${slot}` -> done
   exercises: ExerciseEntry[];
   measurements: BodyMeasurement[];
+  bloodPressure: BloodPressureEntry[];
   teas: TeaItem[];
 }
 

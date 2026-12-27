@@ -1,12 +1,13 @@
 {
   "name": "mamavita",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "esbuild tests/accuracy.test.ts --bundle --platform=node --format=esm --outfile=/tmp/mamavita-test.mjs && node --test /tmp/mamavita-test.mjs && rm -f /tmp/mamavita-test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

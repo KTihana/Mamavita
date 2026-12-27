@@ -38,6 +38,7 @@ import {
 import { CROATIAN_FOODS } from '../data/croatianFoods';
 import { searchOpenFoodFactsHr } from '../services/openFoodFacts';
 import { analyzeMealText, MealAnalysisResult } from '../services/gemini';
+import { computeMacroSplit } from '../utils/nutritionMath';
 import { CalorieChart } from './CalorieChart';
 import { WaterCard } from './WaterCard';
 import { BrazilNutCard } from './BrazilNutCard';
@@ -462,11 +463,23 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       id: 'meals',
       content: (
         <div className="fresh-card p-[18px]">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-1.5">
             <h3 className="text-[17px] font-extrabold tracking-[-0.015em] text-[#14281c]">
               Današnji obroci
             </h3>
             <span className="text-[12.5px] font-semibold text-[#6b7b70]">{fmtHr(totalKcal)} kcal</span>
+          </div>
+
+          <div className="flex items-center gap-3 text-[11px] font-bold text-[#6b7b70] mb-3">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#3f8a2a]" /> Proteini
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#e8a317]" /> Ugljikoh.
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#ef7b5b]" /> Masti
+            </span>
           </div>
 
           <div className="grid grid-cols-4 gap-1.5 mb-3">
@@ -498,27 +511,81 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                     (d) => (item.micros?.[d.key] || 0) > 0
                   );
                   const pctGoal = Math.round((item.calories / Math.max(1, settings.dailyCalorieGoal)) * 100);
-                  const macroTotal = item.protein + item.carbs + item.fat;
-                  const pPct = macroTotal > 0 ? Math.round((item.protein / macroTotal) * 100) : 33;
-                  const cPct = macroTotal > 0 ? Math.round((item.carbs / macroTotal) * 100) : 34;
+                  const split = computeMacroSplit(item.protein, item.carbs, item.fat);
+                  const donutR = 18;
+                  const donutC = 2 * Math.PI * donutR;
+                  const pLen = (split.proteinPct / 100) * donutC;
+                  const cLen = (split.carbsPct / 100) * donutC;
+                  const fLen = (split.fatPct / 100) * donutC;
                   return (
                     <div key={item.id} className="py-3 first:pt-1 last:pb-0">
                       <div className="grid grid-cols-[1fr_auto] gap-2 items-center">
                         <button
                           type="button"
                           onClick={() => setExpandedMealId(isExpanded ? null : item.id)}
-                          className="grid grid-cols-[46px_1fr] gap-3 items-center text-left min-w-0"
+                          className="grid grid-cols-[48px_1fr] gap-3 items-center text-left min-w-0"
                         >
-                          <div
-                            className="w-[46px] h-[46px] rounded-full shrink-0"
-                            style={{
-                              background:
-                                macroTotal > 0
-                                  ? `conic-gradient(#3f8a2a 0 ${pPct}%, #e8a317 ${pPct}% ${pPct + cPct}%, #ef7b5b ${pPct + cPct}% 100%)`
-                                  : '#eef2ea',
-                              boxShadow: 'inset 0 0 0 10px #fff, 0 0 0 1px rgba(20,40,28,0.08)',
-                            }}
-                          />
+                          <div className="w-[48px] h-[48px] relative shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 48 48" className="w-full h-full -rotate-90" aria-hidden="true">
+                              <circle
+                                cx="24"
+                                cy="24"
+                                r={donutR}
+                                fill="none"
+                                stroke="#eef2ea"
+                                strokeWidth="7"
+                              />
+                              {split.hasMacros && (
+                                <>
+                                  {split.proteinPct > 0 && (
+                                    <circle
+                                      cx="24"
+                                      cy="24"
+                                      r={donutR}
+                                      fill="none"
+                                      stroke="#3f8a2a"
+                                      strokeWidth="7"
+                                      strokeDasharray={`${pLen} ${donutC}`}
+                                      strokeDashoffset={0}
+                                    />
+                                  )}
+                                  {split.carbsPct > 0 && (
+                                    <circle
+                                      cx="24"
+                                      cy="24"
+                                      r={donutR}
+                                      fill="none"
+                                      stroke="#e8a317"
+                                      strokeWidth="7"
+                                      strokeDasharray={`${cLen} ${donutC}`}
+                                      strokeDashoffset={-pLen}
+                                    />
+                                  )}
+                                  {split.fatPct > 0 && (
+                                    <circle
+                                      cx="24"
+                                      cy="24"
+                                      r={donutR}
+                                      fill="none"
+                                      stroke="#ef7b5b"
+                                      strokeWidth="7"
+                                      strokeDasharray={`${fLen} ${donutC}`}
+                                      strokeDashoffset={-(pLen + cLen)}
+                                    />
+                                  )}
+                                </>
+                              )}
+                            </svg>
+                            <span className="absolute text-[9.5px] font-extrabold text-[#14281c] leading-none">
+                              {split.hasMacros
+                                ? split.proteinPct >= split.carbsPct && split.proteinPct >= split.fatPct
+                                  ? `P${split.proteinPct}%`
+                                  : split.carbsPct >= split.fatPct
+                                  ? `U${split.carbsPct}%`
+                                  : `M${split.fatPct}%`
+                                : '—'}
+                            </span>
+                          </div>
                           <div className="min-w-0">
                             <b className="flex items-center gap-1 text-[15px] font-extrabold text-[#14281c]">
                               <span className="truncate">{item.name}</span>
@@ -693,19 +760,25 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                             </div>
                           ) : (
                             <>
-                              {/* Macros breakdown */}
+                              {/* Macros breakdown with exact % */}
                               <div className="grid grid-cols-4 gap-1.5 text-center">
                                 <div className="bg-white rounded-xl py-2 px-1">
                                   <div className="text-sm font-extrabold text-[#3f8a2a]">{item.protein} g</div>
-                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Proteini</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">
+                                    Proteini{split.hasMacros ? ` · ${split.proteinPct}%` : ''}
+                                  </div>
                                 </div>
                                 <div className="bg-white rounded-xl py-2 px-1">
                                   <div className="text-sm font-extrabold text-[#c27a00]">{item.carbs} g</div>
-                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Ugljikoh.</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">
+                                    Ugljik.{split.hasMacros ? ` · ${split.carbsPct}%` : ''}
+                                  </div>
                                 </div>
                                 <div className="bg-white rounded-xl py-2 px-1">
                                   <div className="text-sm font-extrabold text-[#d95b3c]">{item.fat} g</div>
-                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">Masti</div>
+                                  <div className="text-[10.5px] font-semibold text-[#6b7b70]">
+                                    Masti{split.hasMacros ? ` · ${split.fatPct}%` : ''}
+                                  </div>
                                 </div>
                                 <div className="bg-white rounded-xl py-2 px-1">
                                   <div className="text-sm font-extrabold text-[#2eaa94]">{item.fiber} g</div>
@@ -1077,6 +1150,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                               inputMode="numeric"
                               aria-label="Kalorije (kcal)"
                               value={Math.round(aiEstimate.calories * f)}
+                              onFocus={(e) => e.currentTarget.select()}
                               onChange={(e) => {
                                 const v = Math.max(0, Number(e.target.value) || 0);
                                 setAiEstimate({ ...aiEstimate, calories: f > 0 ? v / f : v });
@@ -1251,6 +1325,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                               inputMode="numeric"
                               aria-label="Kalorije (kcal)"
                               value={Math.round(selectedProduct.calories * f)}
+                              onFocus={(e) => e.currentTarget.select()}
                               onChange={(e) => {
                                 const v = Math.max(0, Number(e.target.value) || 0);
                                 setSelectedProduct({ ...selectedProduct, calories: f > 0 ? v / f : v });
