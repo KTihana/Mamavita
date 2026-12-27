@@ -416,7 +416,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => exportBackupJson(data)}
+            onClick={async () => {
+              setImportMsg(null);
+              const res = await exportBackupJson(data);
+              if (res.saved) {
+                setImportMsg('Sigurnosna kopija je spremljena ✓');
+              } else if (res.error) {
+                setImportMsg(res.error);
+              }
+            }}
             className="py-3 rounded-xl bg-[#030303] text-white font-bold text-sm flex items-center justify-center gap-1.5"
           >
             <Download className="w-4 h-4" /> Spremi kopiju

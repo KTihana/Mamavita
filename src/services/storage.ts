@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core';
 import {
   AppSettings,
   DailyNutritionMeta,
@@ -5,6 +6,13 @@ import {
   MicroNutrients,
   MICRONUTRIENT_DEFS,
 } from '../types';
+import { isCapacitorNative } from './updates';
+
+interface BackupPluginInterface {
+  saveJson(opts: { filename: string; content: string }): Promise<{ saved: boolean; cancelled?: boolean }>;
+}
+
+const BackupPlugin = registerPlugin<BackupPluginInterface>('Backup');
 
 const STORAGE_KEY = 'mamavita_data_v1';
 
@@ -298,12 +306,38 @@ export function sumMicros(
   return total;
 }
 
-export function exportBackupJson(data: MamavitaData): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `mamavita-backup-${getTodayKey()}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+export async function exportBackupJson(
+  data: MamavitaData
+): Promise<{ saved: boolean; cancelled?: boolean; error?: string }> {
+  const filename = `mamavita-backup-${getTodayKey()}.json`;
+  const content = JSON.stringify(data, null, 2);
+
+  // 1. Native Android Capacitor plugin (opens Android's native Save dialog — no storage permission needed!)
+  if (isCapacitorNative()) {
+    try {
+      const res = await BackupPlugin.saveJson({ filename, content });
+      return { saved: Boolean(res.saved), cancelled: Boolean(res.cancelled) };
+    } catch (err) {
+      return {
+        saved: false,
+        error: err instanceof Error ? err.message : 'Greška pri spremanju sigurnosne kopije.',
+      };
+    }
+  }
+
+  // 2. Web browser download fallback
+  try {
+    const blob = new Blob([content], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { saved: true };
+  } catch {
+    return { saved: false, error: 'Nije uspjelo preuzimanje sigurnosne kopije.' };
+  }
 }
