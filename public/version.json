@@ -1,9 +1,9 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "releaseDate": "2026-12-27",
   "notes": [
-    "Popravljeno Spremi kopiju na Androidu (otvara ugrađeni Android prozor za spremanje datoteke)",
-    "Pravi pozadinski Android podsjetnici za tablete, Moji česti obroci i 2s Poništi",
-    "Novi tab Tlak, Moji čajevi, dinamički makronutrijenti po obroku i točniji vitamini"
+    "Popravljen unos broja tableta — 0 više ne ostaje ispred broja pri upisivanju",
+    "Popravljen gumb + kod broja tableta da više ne izlazi iz okvira",
+    "Tekst u AI unosu (Moj dan i pretraga obroka) se uvijek čisti nakon dodavanja obroka"
   ]
 }

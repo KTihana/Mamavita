@@ -268,6 +268,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     );
     setSearchOpen(false);
     setSelectedProduct(null);
+    setQuery('');
   }
 
   const macros = [

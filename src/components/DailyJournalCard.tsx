@@ -39,6 +39,7 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
   const [suggestedMealType, setSuggestedMealType] = useState<MealType>(defaultMealTypeForNow);
   const [showMacroEditors, setShowMacroEditors] = useState(false);
   const sessionRef = useRef<VoiceSession | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const journalTextRef = useRef(journalText);
   journalTextRef.current = journalText;
 
@@ -117,7 +118,12 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
     setSuggestion(null);
     setShowMacroEditors(false);
     setStatusIsError(false);
+    journalTextRef.current = '';
     onUpdateJournal('');
+    if (textareaRef.current) {
+      textareaRef.current.value = '';
+      textareaRef.current.blur();
+    }
     setStatusMsg(`Dodano u prehranu: ${suggestion.mealName} (${finalCalories} kcal) ✓`);
   }
 
@@ -155,6 +161,7 @@ export const DailyJournalCard: React.FC<DailyJournalCardProps> = ({
 
       {/* Textarea */}
       <textarea
+        ref={textareaRef}
         rows={3}
         value={journalText}
         onChange={(e) => {

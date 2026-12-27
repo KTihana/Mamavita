@@ -55,10 +55,10 @@ export const PillsTab: React.FC<PillsTabProps> = ({
   const [brand, setBrand] = useState('');
   const [dosage, setDosage] = useState('');
   const [form, setForm] = useState<PillForm>('tableta');
-  const [boxSize, setBoxSize] = useState(30);
-  const [remainingCount, setRemainingCount] = useState(30);
+  const [boxSize, setBoxSize] = useState('30');
+  const [remainingCount, setRemainingCount] = useState('30');
   const [pillsPerDose, setPillsPerDose] = useState(1);
-  const [lowStockThreshold, setLowStockThreshold] = useState(7);
+  const [lowStockThreshold, setLowStockThreshold] = useState('7');
   const [times, setTimes] = useState<PillTimeSlot[]>(['jutro']);
   const [note, setNote] = useState('');
 
@@ -82,10 +82,10 @@ export const PillsTab: React.FC<PillsTabProps> = ({
     setBrand('');
     setDosage('');
     setForm('tableta');
-    setBoxSize(30);
-    setRemainingCount(30);
+    setBoxSize('30');
+    setRemainingCount('30');
     setPillsPerDose(1);
-    setLowStockThreshold(7);
+    setLowStockThreshold('7');
     setTimes(['jutro']);
     setNote('');
     setModalOpen(true);
@@ -97,17 +97,24 @@ export const PillsTab: React.FC<PillsTabProps> = ({
     setBrand(p.brand || '');
     setDosage(p.dosage);
     setForm(p.form);
-    setBoxSize(p.boxSize);
-    setRemainingCount(p.remainingCount);
+    setBoxSize(String(p.boxSize));
+    setRemainingCount(String(p.remainingCount));
     setPillsPerDose(p.pillsPerDose);
-    setLowStockThreshold(p.lowStockThreshold);
+    setLowStockThreshold(String(p.lowStockThreshold));
     setTimes(p.times);
     setNote(p.note || '');
     setModalOpen(true);
   }
 
+  function cleanDigits(raw: string): string {
+    return raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  }
+
   function handleSaveModal() {
     if (!name.trim()) return;
+    const boxNum = Math.max(1, parseInt(boxSize, 10) || 1);
+    const remNum = Math.max(0, parseInt(remainingCount, 10) || 0);
+    const lowNum = Math.max(1, parseInt(lowStockThreshold, 10) || 1);
     if (editingPill) {
       const sameIdentity =
         editingPill.name.trim() === name.trim() && editingPill.dosage.trim() === dosage.trim();
@@ -121,10 +128,10 @@ export const PillsTab: React.FC<PillsTabProps> = ({
         brand: brand.trim() || undefined,
         dosage: dosage.trim() || '1 kom',
         form,
-        boxSize: Math.max(1, boxSize),
-        remainingCount: Math.max(0, remainingCount),
+        boxSize: boxNum,
+        remainingCount: remNum,
         pillsPerDose: Math.max(1, pillsPerDose),
-        lowStockThreshold: Math.max(1, lowStockThreshold),
+        lowStockThreshold: lowNum,
         times: times.length ? times : ['jutro'],
         note: note.trim() || undefined,
         micros: preservedMicros,
@@ -135,10 +142,10 @@ export const PillsTab: React.FC<PillsTabProps> = ({
         brand: brand.trim() || undefined,
         dosage: dosage.trim() || '1 kom',
         form,
-        boxSize: Math.max(1, boxSize),
-        remainingCount: Math.max(0, remainingCount),
+        boxSize: boxNum,
+        remainingCount: remNum,
         pillsPerDose: Math.max(1, pillsPerDose),
-        lowStockThreshold: Math.max(1, lowStockThreshold),
+        lowStockThreshold: lowNum,
         times: times.length ? times : ['jutro'],
         note: note.trim() || undefined,
         micros: inferPillMicros(name.trim(), dosage.trim()),
@@ -444,19 +451,19 @@ export const PillsTab: React.FC<PillsTabProps> = ({
 
                   {/* Direct editable count bar */}
                   <div
-                    className={`rounded-2xl p-3 flex items-center justify-between gap-2 ${
+                    className={`rounded-2xl p-3 flex items-center justify-between gap-2 overflow-hidden ${
                       isLow ? 'bg-[#fff6dc]' : 'bg-[#f4f7f0]'
                     }`}
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-[#6b7b70]">Trenutno u kutiji:</p>
-                      <p className={`text-xs font-bold ${isLow ? 'text-[#b36a00]' : 'text-[#2f6b2a]'}`}>
+                      <p className={`text-xs font-bold leading-snug ${isLow ? 'text-[#b36a00]' : 'text-[#2f6b2a]'}`}>
                         {isLow
-                          ? `⚠ Pri kraju (upozorenje ≤ ${pill.lowStockThreshold})`
+                          ? `⚠ Pri kraju (≤ ${pill.lowStockThreshold})`
                           : `Nova kutija: ${pill.boxSize} kom`}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() =>
@@ -465,20 +472,24 @@ export const PillsTab: React.FC<PillsTabProps> = ({
                             remainingCount: Math.max(0, pill.remainingCount - 1),
                           })
                         }
-                        className="w-9 h-9 rounded-full bg-white font-extrabold text-lg shadow-2xs"
+                        className="w-9 h-9 rounded-full bg-white font-extrabold text-lg shadow-2xs shrink-0 flex items-center justify-center"
                       >
                         −
                       </button>
                       <input
-                        type="number"
-                        value={pill.remainingCount}
-                        onChange={(e) =>
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={pill.remainingCount === 0 ? '' : String(pill.remainingCount)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => {
+                          const clean = cleanDigits(e.target.value);
                           onUpdatePill({
                             ...pill,
-                            remainingCount: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        className="w-14 text-center py-1.5 rounded-xl bg-white font-extrabold text-base"
+                            remainingCount: clean === '' ? 0 : parseInt(clean, 10),
+                          });
+                        }}
+                        className="w-12 text-center py-1.5 rounded-xl bg-white font-extrabold text-base outline-none"
                       />
                       <button
                         type="button"
@@ -488,7 +499,7 @@ export const PillsTab: React.FC<PillsTabProps> = ({
                             remainingCount: pill.remainingCount + 1,
                           })
                         }
-                        className="w-9 h-9 rounded-full bg-white font-extrabold text-lg shadow-2xs"
+                        className="w-9 h-9 rounded-full bg-white font-extrabold text-lg shadow-2xs shrink-0 flex items-center justify-center"
                       >
                         +
                       </button>
@@ -575,28 +586,37 @@ export const PillsTab: React.FC<PillsTabProps> = ({
                   <div>
                     <label className="text-xs font-bold text-[#6b7b70]">U novoj kutiji</label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="30"
                       value={boxSize}
-                      onChange={(e) => setBoxSize(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-[#f4f6f1] text-sm font-bold text-center"
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setBoxSize(cleanDigits(e.target.value))}
+                      className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-[#f4f6f1] text-sm font-bold text-center outline-none"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-bold text-[#2f6b2a]">Sada imam</label>
                     <input
-                      type="number"
-                      value={remainingCount}
-                      onChange={(e) => setRemainingCount(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-[#e4f2c3] text-sm font-extrabold text-center"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={remainingCount === '0' ? '' : remainingCount}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setRemainingCount(cleanDigits(e.target.value))}
+                      className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-[#e4f2c3] text-sm font-extrabold text-center outline-none"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-bold text-[#6b7b70]">Upozori na ≤</label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="7"
                       value={lowStockThreshold}
-                      onChange={(e) => setLowStockThreshold(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-[#f4f6f1] text-sm font-bold text-center"
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setLowStockThreshold(cleanDigits(e.target.value))}
+                      className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-[#f4f6f1] text-sm font-bold text-center outline-none"
                     />
                   </div>
                 </div>

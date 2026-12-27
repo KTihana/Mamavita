@@ -1209,18 +1209,22 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                   <div>
                     <label className="text-xs font-bold text-[#5E645C]">U novoj kutiji</label>
                     <input
-                      type="number"
-                      value={pillDraft.boxSize}
-                      onChange={(e) =>
-                        setPillDraft({ ...pillDraft, boxSize: Math.max(1, Number(e.target.value) || 1) })
-                      }
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="30"
+                      value={pillDraft.boxSize === 0 ? '' : String(pillDraft.boxSize)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+                        setPillDraft({ ...pillDraft, boxSize: clean === '' ? 0 : parseInt(clean, 10) });
+                      }}
                       className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F3F3F5] font-semibold text-sm outline-none"
                     />
                   </div>
                 </div>
 
                 {/* Highlighted exact remaining count editor */}
-                <div className="bg-[#DDEFB5]/70 rounded-2xl p-3.5 space-y-2 border border-[#5A9A2F]/20">
+                <div className="bg-[#DDEFB5]/70 rounded-2xl p-3.5 space-y-2 border border-[#5A9A2F]/20 overflow-hidden">
                   <label className="text-xs font-extrabold text-[#2B4616] block">
                     Koliko komada TRENUTNO imaš u kutiji? (možeš promijeniti)
                   </label>
@@ -1230,24 +1234,31 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                       onClick={() =>
                         setPillDraft({ ...pillDraft, remainingCount: Math.max(0, pillDraft.remainingCount - 1) })
                       }
-                      className="w-11 h-11 rounded-xl bg-white font-extrabold text-xl shadow-xs"
+                      className="w-11 h-11 rounded-xl bg-white font-extrabold text-xl shadow-xs shrink-0 flex items-center justify-center"
                     >
                       −
                     </button>
                     <input
-                      type="number"
-                      value={pillDraft.remainingCount}
-                      onChange={(e) =>
-                        setPillDraft({ ...pillDraft, remainingCount: Math.max(0, Number(e.target.value) || 0) })
-                      }
-                      className="flex-1 text-center py-2.5 rounded-xl bg-white font-extrabold text-lg"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={pillDraft.remainingCount === 0 ? '' : String(pillDraft.remainingCount)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+                        setPillDraft({
+                          ...pillDraft,
+                          remainingCount: clean === '' ? 0 : parseInt(clean, 10),
+                        });
+                      }}
+                      className="flex-1 min-w-0 w-full text-center py-2.5 rounded-xl bg-white font-extrabold text-lg outline-none"
                     />
                     <button
                       type="button"
                       onClick={() =>
                         setPillDraft({ ...pillDraft, remainingCount: pillDraft.remainingCount + 1 })
                       }
-                      className="w-11 h-11 rounded-xl bg-white font-extrabold text-xl shadow-xs"
+                      className="w-11 h-11 rounded-xl bg-white font-extrabold text-xl shadow-xs shrink-0 flex items-center justify-center"
                     >
                       +
                     </button>
