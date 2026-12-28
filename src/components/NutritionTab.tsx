@@ -39,7 +39,7 @@ import {
 import { CROATIAN_FOODS } from '../data/croatianFoods';
 import { searchOpenFoodFactsHr } from '../services/openFoodFacts';
 import { analyzeMealText, MealAnalysisResult } from '../services/gemini';
-import { computeMacroSplit } from '../utils/nutritionMath';
+import { computeMacroSplit, parseServingUnit } from '../utils/nutritionMath';
 import { CalorieChart } from './CalorieChart';
 import { WaterCard } from './WaterCard';
 import { BrazilNutCard } from './BrazilNutCard';
@@ -105,6 +105,8 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const [aiError, setAiError] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(null);
   const [selectedGrams, setSelectedGrams] = useState(100);
+  const [portionMode, setPortionMode] = useState<'pieces' | 'grams'>('pieces');
+  const [selectedPieces, setSelectedPieces] = useState(1);
   const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
   const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
 
@@ -248,6 +250,14 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     setOnlineResults([]);
     setQuery('');
     setSearchOpen(true);
+  }
+
+  function selectProductForLog(p: FoodProduct) {
+    const unit = parseServingUnit(p.servingLabel, p.servingSizeG);
+    setSelectedProduct(p);
+    setSelectedPieces(unit.defaultCount);
+    setSelectedGrams(Math.round(unit.defaultCount * unit.gramsPerUnit));
+    setPortionMode('pieces');
   }
 
   function confirmAddSelectedProduct() {
@@ -953,15 +963,6 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
             Prehrana
           </h1>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onOpenScanner('meal')}
-          className="fresh-icon-btn text-[#14281c] active:scale-95 transition-transform"
-          aria-label="Slikaj obrok"
-        >
-          <Camera className="w-[21px] h-[21px]" strokeWidth={1.9} />
-        </button>
       </div>
 
       {/* Clear Day Switcher (Yesterday / Today / Any Day) */}
@@ -1157,10 +1158,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => {
-                          setSelectedProduct(p);
-                          setSelectedGrams(p.servingSizeG || 100);
-                        }}
+                        onClick={() => selectProductForLog(p)}
                         className="w-full fresh-card !rounded-[20px] p-3.5 text-left flex items-center justify-between"
                       >
                         <div className="min-w-0 pr-2">
@@ -1205,10 +1203,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedProduct(p);
-                        setSelectedGrams(p.servingSizeG || 100);
-                      }}
+                      onClick={() => selectProductForLog(p)}
                       className="w-full fresh-card !rounded-[20px] p-3.5 text-left flex items-center justify-between active:scale-[0.99] transition-transform"
                     >
                       <div className="min-w-0 pr-2">
@@ -1399,55 +1394,174 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGrams(selectedProduct.servingSizeG)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#e4f2c3] text-xs font-bold text-[#2f6b2a]"
-                    >
-                      {selectedProduct.servingLabel}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGrams(100)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#f4f6f1] text-xs font-bold"
-                    >
-                      100 g
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGrams(selectedProduct.servingSizeG * 2)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#f4f6f1] text-xs font-bold"
-                    >
-                      2x porcija
-                    </button>
-                  </div>
+                  {(() => {
+                    const unit = parseServingUnit(
+                      selectedProduct.servingLabel,
+                      selectedProduct.servingSizeG
+                    );
+                    const applyPieces = (count: number) => {
+                      const clean = Math.max(0.25, Math.round(count * 4) / 4);
+                      setSelectedPieces(clean);
+                      setSelectedGrams(Math.max(1, Math.round(clean * unit.gramsPerUnit)));
+                    };
+                    const piecePresets = [0.5, 1, 2, 3, 4];
 
-                  <div className="flex items-center justify-between gap-2 bg-[#f4f6f1] rounded-2xl p-3">
-                    <span className="text-sm font-bold min-w-0 truncate">Količina (g):</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedGrams(Math.max(5, selectedGrams - 15))}
-                        className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs shrink-0 flex items-center justify-center"
-                      >
-                        −
-                      </button>
-                      <input
-                        type="number"
-                        value={selectedGrams}
-                        onChange={(e) => setSelectedGrams(Math.max(1, Number(e.target.value) || 0))}
-                        className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setSelectedGrams(selectedGrams + 15)}
-                        className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs shrink-0 flex items-center justify-center"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
+                    return (
+                      <div className="space-y-3">
+                        {/* Switcher: Komada/Porcija vs Grami */}
+                        <div className="grid grid-cols-2 bg-[#e9eee4] rounded-full p-1">
+                          <button
+                            type="button"
+                            onClick={() => setPortionMode('pieces')}
+                            className={`py-2 px-2 rounded-full text-xs font-extrabold transition-all truncate ${
+                              portionMode === 'pieces'
+                                ? 'bg-white text-[#14281c] shadow-2xs'
+                                : 'text-[#6b7b70]'
+                            }`}
+                          >
+                            Koliko ({unit.unitLabel})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPortionMode('grams')}
+                            className={`py-2 px-2 rounded-full text-xs font-extrabold transition-all ${
+                              portionMode === 'grams'
+                                ? 'bg-white text-[#14281c] shadow-2xs'
+                                : 'text-[#6b7b70]'
+                            }`}
+                          >
+                            Grami (g)
+                          </button>
+                        </div>
+
+                        {portionMode === 'pieces' ? (
+                          <div className="space-y-2.5">
+                            {/* Quick count chips: ½, 1, 2, 3, 4 */}
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {piecePresets.map((cnt) => {
+                                const active = Math.abs(selectedPieces - cnt) < 0.01;
+                                return (
+                                  <button
+                                    key={cnt}
+                                    type="button"
+                                    onClick={() => applyPieces(cnt)}
+                                    className={`py-2 rounded-full text-xs font-extrabold transition-colors ${
+                                      active
+                                        ? 'bg-[#14281c] text-white'
+                                        : 'bg-[#f4f6f1] text-[#14281c]'
+                                    }`}
+                                  >
+                                    {cnt === 0.5 ? '½' : cnt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {/* Piece stepper */}
+                            <div className="flex items-center justify-between gap-2 bg-[#f4f6f1] rounded-2xl p-3">
+                              <div className="min-w-0">
+                                <span className="block text-sm font-bold text-[#14281c] truncate">
+                                  Broj ({unit.unitLabel}):
+                                </span>
+                                <span className="block text-[11px] font-semibold text-[#6b7b70]">
+                                  1 = {unit.gramsPerUnit} g · ukupno {selectedGrams} g
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    applyPieces(
+                                      selectedPieces <= 1
+                                        ? Math.max(0.5, selectedPieces - 0.5)
+                                        : selectedPieces - 0.5
+                                    )
+                                  }
+                                  className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs shrink-0 flex items-center justify-center"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  inputMode="decimal"
+                                  value={selectedPieces}
+                                  onFocus={(e) => e.currentTarget.select()}
+                                  onChange={(e) => {
+                                    const v = parseFloat(e.target.value.replace(',', '.'));
+                                    if (!Number.isNaN(v) && v > 0) applyPieces(v);
+                                  }}
+                                  className="w-14 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => applyPieces(selectedPieces + 0.5)}
+                                  className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs shrink-0 flex items-center justify-center"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedGrams(selectedProduct.servingSizeG)}
+                                className="px-3.5 py-1.5 rounded-full bg-[#e4f2c3] text-xs font-bold text-[#2f6b2a]"
+                              >
+                                {selectedProduct.servingLabel}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedGrams(100)}
+                                className="px-3.5 py-1.5 rounded-full bg-[#f4f6f1] text-xs font-bold"
+                              >
+                                100 g
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedGrams(selectedProduct.servingSizeG * 2)}
+                                className="px-3.5 py-1.5 rounded-full bg-[#f4f6f1] text-xs font-bold"
+                              >
+                                2x porcija
+                              </button>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 bg-[#f4f6f1] rounded-2xl p-3">
+                              <span className="text-sm font-bold min-w-0 truncate">Količina (g):</span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedGrams(Math.max(5, selectedGrams - 15))}
+                                  className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs shrink-0 flex items-center justify-center"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  type="number"
+                                  value={selectedGrams}
+                                  onFocus={(e) => e.currentTarget.select()}
+                                  onChange={(e) =>
+                                    setSelectedGrams(Math.max(1, Number(e.target.value) || 0))
+                                  }
+                                  className="w-16 text-center font-extrabold bg-white rounded-xl py-1.5 text-sm outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedGrams(selectedGrams + 15)}
+                                  className="w-9 h-9 rounded-full bg-white font-bold text-lg shadow-2xs shrink-0 flex items-center justify-center"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {(() => {
                     const f = selectedGrams / 100;

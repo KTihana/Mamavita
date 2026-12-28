@@ -10,6 +10,7 @@ import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -21,6 +22,7 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
@@ -42,6 +44,7 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
 
     private SensorManager sensorManager;
     private Sensor stepCounterSensor;
+    private Sensor stepDetectorSensor;
     private boolean listenerRegistered = false;
     private PluginCall pendingSyncCall = null;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -53,9 +56,10 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
             sensorManager = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE);
             if (sensorManager != null) {
                 stepCounterSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+                stepDetectorSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
             }
         }
-        if (hasActivityPermission() && stepCounterSensor != null) {
+        if (hasActivityPermission() && (stepCounterSensor != null || stepDetectorSensor != null)) {
             startListening();
         }
     }
@@ -63,8 +67,11 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
     @Override
     protected void handleOnResume() {
         super.handleOnResume();
-        if (hasActivityPermission() && stepCounterSensor != null) {
+        if (hasActivityPermission() && (stepCounterSensor != null || stepDetectorSensor != null)) {
             startListening();
+            if (sensorManager != null) {
+                sensorManager.flush(this);
+            }
         }
     }
 
@@ -85,6 +92,17 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
     }
 
+    private boolean bootedToday() {
+        Calendar midnight = Calendar.getInstance();
+        midnight.set(Calendar.HOUR_OF_DAY, 0);
+        midnight.set(Calendar.MINUTE, 0);
+        midnight.set(Calendar.SECOND, 0);
+        midnight.set(Calendar.MILLISECOND, 0);
+        long msSinceMidnight = System.currentTimeMillis() - midnight.getTimeInMillis();
+        long uptimeMs = SystemClock.elapsedRealtime();
+        return uptimeMs <= msSinceMidnight;
+    }
+
     private SharedPreferences getPrefs() {
         return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
@@ -99,14 +117,28 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
     }
 
     private synchronized void startListening() {
-        if (listenerRegistered || sensorManager == null || stepCounterSensor == null) {
+        if (listenerRegistered || sensorManager == null) {
             return;
         }
-        listenerRegistered = sensorManager.registerListener(
-            this,
-            stepCounterSensor,
-            SensorManager.SENSOR_DELAY_NORMAL
-        );
+        boolean any = false;
+        if (stepCounterSensor != null) {
+            // maxReportLatencyUs = 0 forces immediate delivery without batching delay
+            any = sensorManager.registerListener(
+                this,
+                stepCounterSensor,
+                SensorManager.SENSOR_DELAY_FASTEST,
+                0
+            ) || any;
+        }
+        if (stepDetectorSensor != null) {
+            any = sensorManager.registerListener(
+                this,
+                stepDetectorSensor,
+                SensorManager.SENSOR_DELAY_NORMAL,
+                0
+            ) || any;
+        }
+        listenerRegistered = any;
     }
 
     private synchronized void stopListening() {
@@ -119,7 +151,7 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
     @PluginMethod
     public void getStatus(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("available", stepCounterSensor != null);
+        ret.put("available", stepCounterSensor != null || stepDetectorSensor != null);
         ret.put("permissionGranted", hasActivityPermission());
         ret.put("steps", getStoredTodaySteps());
         call.resolve(ret);
@@ -127,7 +159,7 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
 
     @PluginMethod
     public void syncSteps(PluginCall call) {
-        if (stepCounterSensor == null) {
+        if (stepCounterSensor == null && stepDetectorSensor == null) {
             JSObject ret = new JSObject();
             ret.put("available", false);
             ret.put("permissionGranted", false);
@@ -158,12 +190,13 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
     }
 
     private void performSync(PluginCall call) {
-        // Re-register to prompt Android to deliver the latest hardware step total immediately
         stopListening();
         pendingSyncCall = call;
         startListening();
+        if (sensorManager != null) {
+            sensorManager.flush(this);
+        }
 
-        // Fallback timeout in case the sensor doesn't fire within 1200ms (e.g. 0 steps since boot)
         mainHandler.postDelayed(() -> {
             if (pendingSyncCall != null && pendingSyncCall == call) {
                 pendingSyncCall = null;
@@ -173,41 +206,70 @@ public class StepCounterPlugin extends Plugin implements SensorEventListener {
                 ret.put("steps", getStoredTodaySteps());
                 call.resolve(ret);
             }
-        }, 1200);
+        }, 1800);
     }
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (event == null || event.sensor == null || event.sensor.getType() != Sensor.TYPE_STEP_COUNTER) {
+        if (event == null || event.sensor == null) {
             return;
         }
-        int sensorTotal = Math.round(event.values[0]);
+        int type = event.sensor.getType();
         String today = getTodayKey();
         SharedPreferences prefs = getPrefs();
         String savedDate = prefs.getString(KEY_DATE, "");
         int lastTotal = prefs.getInt(KEY_LAST_TOTAL, -1);
-        int todaySteps = prefs.getInt(KEY_TODAY_STEPS, 0);
+        int todaySteps = today.equals(savedDate) ? prefs.getInt(KEY_TODAY_STEPS, 0) : 0;
 
-        if (!today.equals(savedDate)) {
-            // New day: establish baseline from current hardware counter
-            todaySteps = 0;
-            lastTotal = sensorTotal;
-        } else if (lastTotal < 0) {
-            lastTotal = sensorTotal;
-        } else if (sensorTotal >= lastTotal) {
-            todaySteps += (sensorTotal - lastTotal);
-            lastTotal = sensorTotal;
+        if (type == Sensor.TYPE_STEP_COUNTER) {
+            int sensorTotal = Math.round(event.values[0]);
+
+            if (!today.equals(savedDate)) {
+                // New day: if phone booted today, all hardware steps belong to today!
+                if (bootedToday()) {
+                    todaySteps = sensorTotal;
+                } else {
+                    todaySteps = 0;
+                }
+                lastTotal = sensorTotal;
+            } else if (lastTotal < 0) {
+                if (bootedToday() && todaySteps == 0) {
+                    todaySteps = sensorTotal;
+                }
+                lastTotal = sensorTotal;
+            } else if (sensorTotal >= lastTotal) {
+                int delta = sensorTotal - lastTotal;
+                if (delta > 0) {
+                    todaySteps += delta;
+                    lastTotal = sensorTotal;
+                }
+            } else {
+                // Device rebooted (hardware counter reset to 0)
+                todaySteps += sensorTotal;
+                lastTotal = sensorTotal;
+            }
+
+            prefs.edit()
+                .putString(KEY_DATE, today)
+                .putInt(KEY_LAST_TOTAL, lastTotal)
+                .putInt(KEY_TODAY_STEPS, todaySteps)
+                .apply();
+        } else if (type == Sensor.TYPE_STEP_DETECTOR) {
+            // Immediate live step increment when walking (only if no STEP_COUNTER is present)
+            if (stepCounterSensor != null) {
+                if (sensorManager != null) {
+                    sensorManager.flush(this);
+                }
+                return;
+            }
+            todaySteps += 1;
+            prefs.edit()
+                .putString(KEY_DATE, today)
+                .putInt(KEY_TODAY_STEPS, todaySteps)
+                .apply();
         } else {
-            // Device rebooted (hardware counter reset to 0)
-            todaySteps += sensorTotal;
-            lastTotal = sensorTotal;
+            return;
         }
-
-        prefs.edit()
-            .putString(KEY_DATE, today)
-            .putInt(KEY_LAST_TOTAL, lastTotal)
-            .putInt(KEY_TODAY_STEPS, todaySteps)
-            .apply();
 
         JSObject payload = new JSObject();
         payload.put("available", true);

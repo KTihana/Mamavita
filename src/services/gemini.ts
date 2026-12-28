@@ -321,11 +321,15 @@ export interface MealAnalysisResult {
 
 export async function analyzeMealPhoto(
   base64Images: string | string[],
-  apiKey: string
+  apiKey: string,
+  extraNote?: string
 ): Promise<MealAnalysisResult> {
+  const noteBlock = extraNote?.trim()
+    ? `\nVAŽNA DODATNA NAPOMENA KORISNICE (obavezno uzmi u obzir za točniju procjenu kalorija, porcije i sastojaka): "${extraNote.trim()}"`
+    : '';
   const prompt = `Ti si stručni nutricionist za hrvatsku aplikaciju Mamavita. Analiziraj fotografiju (ili više fotografija iz različitih kutova) obroka ili napitka i vrati ISKLJUČIVO valjani JSON objekt bez dodatnog teksta.
 Sve nazive napiši prirodnim hrvatskim jezikom.
-Ako su priložene 2 ili više fotografija, kombiniraj sve informacije s njih (npr. glavno jelo + prilog/salata ili više kutova istog obroka — nemoj dvostruko brojati isti tanjur ako je samo drugi kut).
+Ako su priložene 2 ili više fotografija, kombiniraj sve informacije s njih (npr. glavno jelo + prilog/salata ili više kutova istog obroka — nemoj dvostruko brojati isti tanjur ako je samo drugi kut).${noteBlock}
 Procijeni ukupnu težinu porcije u gramima/ml, kalorije, makronutrijente i realne vitamine i minerale koje ovaj obrok/napitak sadrži.
 ${MICROS_UNIT_RULES}
 JSON shema:
@@ -387,10 +391,14 @@ export interface LabelAnalysisResult {
 
 export async function analyzeFoodLabelPhoto(
   base64Images: string | string[],
-  apiKey: string
+  apiKey: string,
+  extraNote?: string
 ): Promise<LabelAnalysisResult> {
+  const noteBlock = extraNote?.trim()
+    ? `\nDODATNA NAPOMENA KORISNICE: "${extraNote.trim()}"`
+    : '';
   const prompt = `Ti si stručni asistent za čitanje deklaracija i popisa sastojaka hrane za hrvatsku aplikaciju Mamavita.
-Pročitaj fotografiju (ili više fotografija — npr. prednja strana ambalaže + poleđina s tablicom hranjivih vrijednosti i sastojcima) proizvoda.
+Pročitaj fotografiju (ili više fotografija — npr. prednja strana ambalaže + poleđina s tablicom hranjivih vrijednosti i sastojcima) proizvoda.${noteBlock}
 VAŽNO: Spoji informacije sa SVIH priloženih fotografija i pažljivo izvuci SVE vitamine i minerale koji pišu na deklaraciji ili u sastojcima (npr. Vitamin C, Vitamin D, B12, B6, Niacin, Folna kiselina, Kalcij, Željezo, Magnezij, Kalij, Cink, Selen, Omega-3, Jod, Biotin itd.) preračunate na 100 g / 100 ml proizvoda.
 ${MICROS_UNIT_RULES}
 Vrati ISKLJUČIVO valjani JSON bez dodatnog teksta:

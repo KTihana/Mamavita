@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { sanitizeMicros } from '../src/services/gemini';
 import { inferPillMicros, scaleMicros, sumMicros, getTakenPillMicros, createInitialData } from '../src/services/storage';
 import { parseOffMicros } from '../src/services/openFoodFacts';
-import { computeMacroSplit, classifyBloodPressure } from '../src/utils/nutritionMath';
+import {
+  computeMacroSplit,
+  classifyBloodPressure,
+  classifyBloodSugar,
+  parseServingUnit,
+  computeNutritionAverages,
+} from '../src/utils/nutritionMath';
 import { suggestTeaTiming } from '../src/data/teas';
 import { CROATIAN_FOODS } from '../src/data/croatianFoods';
 
@@ -148,12 +154,107 @@ test('classifyBloodPressure: ESC/ESH categories are accurate', () => {
   assert.equal(classifyBloodPressure(145, 92).label, 'Povišen tlak');
 });
 
+test('classifyBloodSugar: Croatian mmol/L fasting & post-meal ranges are accurate', () => {
+  assert.equal(classifyBloodSugar(3.5, 'nataste').label, 'Nizak šećer');
+  assert.equal(classifyBloodSugar(5.2, 'nataste').label, 'Normalan');
+  assert.equal(classifyBloodSugar(6.2, 'nataste').label, 'Povišen');
+  assert.equal(classifyBloodSugar(7.5, 'nataste').label, 'Visok šećer');
+  assert.equal(classifyBloodSugar(7.2, 'nakon_obroka').label, 'Normalan');
+  assert.equal(classifyBloodSugar(9.4, 'nakon_obroka').label, 'Povišen');
+  assert.equal(classifyBloodSugar(12.1, 'nakon_obroka').label, 'Visok šećer');
+});
+
 test('suggestTeaTiming: gives smart Croatian timing recommendations', () => {
   assert.equal(suggestTeaTiming('Zeleni čaj').suggestedTime, 'jutro');
   assert.equal(suggestTeaTiming('Kamilica').suggestedTime, 'vecer');
   assert.equal(suggestTeaTiming('Menta').suggestedTime, 'nakon_obroka');
   assert.equal(suggestTeaTiming('Kopriva').suggestedTime, 'jutro');
   assert.equal(suggestTeaTiming('Šipak').suggestedTime, 'bilo_kada');
+});
+
+test('parseServingUnit: extracts natural piece counts and grams per unit', () => {
+  assert.deepEqual(parseServingUnit('1 kivi (75 g)', 75), {
+    unitLabel: 'kivi',
+    gramsPerUnit: 75,
+    defaultCount: 1,
+  });
+  assert.deepEqual(parseServingUnit('1 srednja jabuka (180 g)', 180), {
+    unitLabel: 'jabuka',
+    gramsPerUnit: 180,
+    defaultCount: 1,
+  });
+  assert.deepEqual(parseServingUnit('2 sarme (250 g)', 250), {
+    unitLabel: 'sarme',
+    gramsPerUnit: 125,
+    defaultCount: 2,
+  });
+  assert.deepEqual(parseServingUnit('pola avokada (75 g)', 75), {
+    unitLabel: 'avokada',
+    gramsPerUnit: 150,
+    defaultCount: 0.5,
+  });
+});
+
+test('computeNutritionAverages: accurately averages 7d, 30d, and all-time active days', () => {
+  const data = createInitialData();
+  data.meals.push(
+    {
+      id: 'm1',
+      date: '2026-12-28',
+      mealType: 'dorucak',
+      name: 'Jaja',
+      grams: 120,
+      calories: 1600,
+      protein: 80,
+      carbs: 180,
+      fat: 50,
+      fiber: 20,
+      micros: { vitaminC: 80, omega3: 1.0 },
+      createdAt: 1,
+    },
+    {
+      id: 'm2',
+      date: '2026-12-26',
+      mealType: 'rucak',
+      name: 'Piletina',
+      grams: 300,
+      calories: 2000,
+      protein: 100,
+      carbs: 220,
+      fat: 70,
+      fiber: 30,
+      micros: { vitaminC: 40, omega3: 0.4 },
+      createdAt: 2,
+    },
+    {
+      id: 'm3',
+      date: '2026-11-01', // older than 30 days
+      mealType: 'vecera',
+      name: 'Juha',
+      grams: 300,
+      calories: 1200,
+      protein: 60,
+      carbs: 140,
+      fat: 30,
+      fiber: 10,
+      micros: { vitaminC: 0, omega3: 0.1 },
+      createdAt: 3,
+    }
+  );
+
+  const avg7 = computeNutritionAverages(data, '7d', '2026-12-28');
+  assert.equal(avg7.activeDays, 2);
+  assert.equal(avg7.avgCalories, 1800);
+  assert.equal(avg7.avgProtein, 90);
+  assert.equal(avg7.avgMicros.vitaminC, 60);
+  assert.equal(avg7.avgMicros.omega3, 0.7);
+
+  const avgAll = computeNutritionAverages(data, 'all', '2026-12-28');
+  assert.equal(avgAll.activeDays, 3);
+  assert.equal(avgAll.avgCalories, 1600);
+  assert.equal(avgAll.avgProtein, 80);
+  assert.equal(avgAll.avgMicros.vitaminC, 40);
+  assert.equal(avgAll.avgMicros.omega3, 0.5);
 });
 
 test('CROATIAN_FOODS: all entries valid, unique, realistic calories & micros', () => {

@@ -179,14 +179,6 @@ export const PillsTab: React.FC<PillsTabProps> = ({
         </div>
         <button
           type="button"
-          onClick={onOpenPillScanner}
-          className="fresh-icon-btn text-[#14281c] active:scale-95 transition-transform"
-          aria-label="Slikaj kutiju tableta"
-        >
-          <Camera className="w-[21px] h-[21px]" strokeWidth={1.9} />
-        </button>
-        <button
-          type="button"
           onClick={openNewModal}
           className="w-[46px] h-[46px] rounded-full bg-[#14281c] text-white flex items-center justify-center shadow-[0_8px_18px_rgba(20,40,28,0.22)] active:scale-95 transition-transform shrink-0"
           aria-label="Dodaj tabletu ručno"

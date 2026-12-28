@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Settings,
   Camera,
@@ -12,6 +12,7 @@ import {
   Moon,
   Clock,
   Flower2,
+  BarChart3,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -58,7 +59,7 @@ interface HomeTabProps {
   onDrinkTea: (tea: TeaItem) => void;
 }
 
-const DEFAULT_HOME_ORDER = ['hero', 'journal', 'water', 'nut', 'teas', 'pills', 'chart', 'skincare'];
+const DEFAULT_HOME_ORDER = ['hero', 'journal', 'water', 'nut', 'teas', 'pills', 'chart', 'skincare', 'overview'];
 const RING_R = 58;
 const RING_C = 2 * Math.PI * RING_R;
 
@@ -85,6 +86,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onDrinkTea,
 }) => {
   const { settings } = data;
+  const [showRemainingKcal, setShowRemainingKcal] = useState(false);
   const todayKey = getTodayKey();
   const isToday = dateKey === todayKey;
   const dayLabel = formatCroatianDate(dateKey);
@@ -153,7 +155,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </div>
 
           <div className="flex items-center gap-4 my-4">
-            <div className="relative w-[138px] h-[138px] shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowRemainingKcal((v) => !v)}
+              aria-label="Prebaci prikaz pojedeno / preostalo kalorija"
+              className="relative w-[138px] h-[138px] shrink-0 active:scale-95 transition-transform"
+            >
               <svg viewBox="0 0 140 140" className="w-full h-full block">
                 <defs>
                   <linearGradient id="freshRingGrad" x1="0" y1="0" x2="1" y2="1">
@@ -197,15 +204,39 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   </>
                 )}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <b className="text-[32px] font-extrabold tracking-[-0.04em] leading-none text-[#14281c]">
-                  {fmtHr(totalKcal)}
-                </b>
-                <small className="text-[11.5px] font-bold text-[#2f6b2a] mt-1">
-                  od {fmtHr(settings.dailyCalorieGoal)} kcal
-                </small>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                {showRemainingKcal ? (
+                  totalKcal <= settings.dailyCalorieGoal ? (
+                    <>
+                      <b className="text-[30px] font-extrabold tracking-[-0.04em] leading-none text-[#14281c]">
+                        {fmtHr(settings.dailyCalorieGoal - totalKcal)}
+                      </b>
+                      <small className="text-[11px] font-bold text-[#2f6b2a] mt-1">
+                        preostalo kcal
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <b className="text-[28px] font-extrabold tracking-[-0.04em] leading-none text-[#b35a00]">
+                        +{fmtHr(totalKcal - settings.dailyCalorieGoal)}
+                      </b>
+                      <small className="text-[11px] font-bold text-[#b35a00] mt-1">
+                        iznad cilja
+                      </small>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <b className="text-[32px] font-extrabold tracking-[-0.04em] leading-none text-[#14281c]">
+                      {fmtHr(totalKcal)}
+                    </b>
+                    <small className="text-[11.5px] font-bold text-[#2f6b2a] mt-1">
+                      od {fmtHr(settings.dailyCalorieGoal)} kcal
+                    </small>
+                  </>
+                )}
               </div>
-            </div>
+            </button>
 
             <div className="flex-1 flex flex-col gap-2.5 min-w-0">
               {macros.map((m) => (
@@ -420,7 +451,30 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               <small className="block text-[12.5px] font-semibold text-[#6b7b70]">
                 {(meta.steps || 0) > 0
                   ? `${(meta.steps || 0).toLocaleString('hr-HR')} koraka danas · Njega kože i mjere`
-                  : 'Njega kože, koraci, vježbe i težina'}
+                  : 'Njega kože, koraci, težina, tlak i šećer'}
+              </small>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#6b7b70]" />
+        </button>
+      ),
+    },
+    {
+      id: 'overview',
+      content: (
+        <button
+          type="button"
+          onClick={() => onNavigate('pregled')}
+          className="w-full fresh-card p-[18px] flex items-center justify-between active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-[42px] h-[42px] rounded-[15px] bg-[#e4f2c3] text-[#2f6b2a] flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5" strokeWidth={2} />
+            </div>
+            <div className="text-left">
+              <b className="block text-[15px] font-extrabold text-[#14281c]">Pregled</b>
+              <small className="block text-[12.5px] font-semibold text-[#6b7b70]">
+                Prosjek prehrane, kalorije, težina, tlak i šećer
               </small>
             </div>
           </div>

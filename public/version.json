@@ -1,8 +1,10 @@
 {
-  "version": "1.7.1",
-  "releaseDate": "2026-12-27",
+  "version": "1.8.0",
+  "releaseDate": "2026-12-28",
   "notes": [
-    "Popravljeno povlačenje i mijenjanje redoslijeda kartica (drži i povuci gore/dolje) na Androidu",
-    "Uključuje sekcije Doručak/Ručak/Večera/Međuobrok, prijelaz na Jučer i graf kretanja težine"
+    "Popravljeno ažuriranje iz aplikacije — nova verzija se uvijek odmah prikaže bez brisanja aplikacije",
+    "Novi Pregled na dnu Danas: prosjek kalorija, makroa i vitamina (7 dana / 30 dana / Sve) + grafovi težine, tlaka i šećera",
+    "Šećer u krvi uz Krvni tlak u Njega, unos voća i jela po komadima (npr. 2 kivija), dodatna napomena uz slikanje obroka",
+    "Klik na krug kalorija na Danas prebacuje pojedeno / preostalo, popravljen brojač koraka i očišćene suvišne ikone kamere"
   ]
 }

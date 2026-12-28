@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   BloodPressureEntry,
+  BloodSugarEntry,
   BodyMeasurement,
   ExerciseEntry,
   MamavitaData,
@@ -39,6 +40,8 @@ interface SkincareTabProps {
   onDeleteMeasurement: (id: string) => void;
   onAddBloodPressure: (bp: Omit<BloodPressureEntry, 'id' | 'createdAt'>) => void;
   onDeleteBloodPressure: (id: string) => void;
+  onAddBloodSugar: (bs: Omit<BloodSugarEntry, 'id' | 'createdAt'>) => void;
+  onDeleteBloodSugar: (id: string) => void;
 }
 
 const DAY_LABELS = ['Ned', 'Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub'];
@@ -58,6 +61,8 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
   onDeleteMeasurement,
   onAddBloodPressure,
   onDeleteBloodPressure,
+  onAddBloodSugar,
+  onDeleteBloodSugar,
 }) => {
   const [section, setSection] = useState<'koza' | 'aktivnost' | 'mjere' | 'tlak'>('koza');
   const [view, setView] = useState<'rutina' | 'polica'>('rutina');
@@ -259,42 +264,32 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
           </h1>
         </div>
         {section === 'koza' && (
-          <>
-            <button
-              type="button"
-              onClick={onOpenSkincareScanner}
-              className="fresh-icon-btn text-[#14281c] active:scale-95 transition-transform"
-              aria-label="Slikaj proizvod"
-            >
-              <Camera className="w-[21px] h-[21px]" strokeWidth={1.9} />
-            </button>
-            <button
-              type="button"
-              onClick={openNewModal}
-              className="w-[46px] h-[46px] rounded-full bg-[#14281c] text-white flex items-center justify-center shadow-[0_8px_18px_rgba(20,40,28,0.22)] active:scale-95 transition-transform shrink-0"
-              aria-label="Dodaj proizvod ručno"
-            >
-              <Plus className="w-[22px] h-[22px]" strokeWidth={2.2} />
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={openNewModal}
+            className="w-[46px] h-[46px] rounded-full bg-[#14281c] text-white flex items-center justify-center shadow-[0_8px_18px_rgba(20,40,28,0.22)] active:scale-95 transition-transform shrink-0"
+            aria-label="Dodaj proizvod ručno"
+          >
+            <Plus className="w-[22px] h-[22px]" strokeWidth={2.2} />
+          </button>
         )}
       </div>
 
-      {/* Top 4-way Switcher: Koža | Aktivnost | Težina | Tlak */}
+      {/* Top 4-way Switcher: Koža | Aktivnost | Težina | Tlak/Šećer */}
       <div className="grid grid-cols-4 bg-[#e9eee4] rounded-full p-1">
         {(
           [
             ['koza', 'Koža'],
             ['aktivnost', 'Aktivnost'],
             ['mjere', 'Težina'],
-            ['tlak', 'Tlak'],
+            ['tlak', 'Tlak/Šećer'],
           ] as const
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
             onClick={() => setSection(id)}
-            className={`py-2.5 px-1.5 rounded-full text-[12.5px] font-extrabold truncate min-w-0 transition-all ${
+            className={`py-2.5 px-1 rounded-full text-[12px] font-extrabold truncate min-w-0 transition-all ${
               section === id
                 ? 'bg-white text-[#14281c] shadow-[0_2px_8px_rgba(20,40,28,0.1)]'
                 : 'text-[#6b7b70]'
@@ -317,6 +312,8 @@ export const SkincareTab: React.FC<SkincareTabProps> = ({
           onDeleteMeasurement={onDeleteMeasurement}
           onAddBloodPressure={onAddBloodPressure}
           onDeleteBloodPressure={onDeleteBloodPressure}
+          onAddBloodSugar={onAddBloodSugar}
+          onDeleteBloodSugar={onDeleteBloodSugar}
         />
       ) : (
         <>

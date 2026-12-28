@@ -4,6 +4,7 @@ import {
   ActiveTab,
   AppSettings,
   BloodPressureEntry,
+  BloodSugarEntry,
   BodyMeasurement,
   ExerciseEntry,
   FoodProduct,
@@ -39,6 +40,7 @@ import type { UpdateStatus } from './components/SettingsTab';
 const NutritionTab = lazy(() => import('./components/NutritionTab').then((m) => ({ default: m.NutritionTab })));
 const PillsTab = lazy(() => import('./components/PillsTab').then((m) => ({ default: m.PillsTab })));
 const SkincareTab = lazy(() => import('./components/SkincareTab').then((m) => ({ default: m.SkincareTab })));
+const OverviewTab = lazy(() => import('./components/OverviewTab').then((m) => ({ default: m.OverviewTab })));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab })));
 const ScannerModal = lazy(() => import('./components/ScannerModal').then((m) => ({ default: m.ScannerModal })));
 
@@ -97,7 +99,12 @@ export default function App() {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW({
+    immediate: !isCapacitorNative(),
     onRegisteredSW(_url, reg) {
+      if (isCapacitorNative()) {
+        reg?.unregister().catch(() => undefined);
+        return;
+      }
       swRegRef.current = reg;
     },
   });
@@ -424,6 +431,28 @@ export default function App() {
     );
   };
 
+  const addBloodSugar = (bs: Omit<BloodSugarEntry, 'id' | 'createdAt'>) =>
+    update((d) => ({
+      ...d,
+      bloodSugar: [...(d.bloodSugar || []), { ...bs, id: uid(), createdAt: Date.now() }],
+    }));
+
+  const deleteBloodSugar = (id: string) => {
+    const removed = (dataRef.current.bloodSugar || []).find((b) => b.id === id);
+    if (!removed) return;
+    update((d) => ({
+      ...d,
+      bloodSugar: (d.bloodSugar || []).filter((b) => b.id !== id),
+    }));
+    showUndo(`Obrisan šećer ${removed.mmolL} mmol/L`, () =>
+      update((d) =>
+        (d.bloodSugar || []).some((b) => b.id === removed.id)
+          ? d
+          : { ...d, bloodSugar: [...(d.bloodSugar || []), removed] }
+      )
+    );
+  };
+
   // Sync native Android background pill alarms whenever pills or reminder settings change
   useEffect(() => {
     syncNativePillReminders(data);
@@ -650,6 +679,15 @@ export default function App() {
               onDeleteMeasurement={deleteMeasurement}
               onAddBloodPressure={addBloodPressure}
               onDeleteBloodPressure={deleteBloodPressure}
+              onAddBloodSugar={addBloodSugar}
+              onDeleteBloodSugar={deleteBloodSugar}
+            />
+          )}
+          {tab === 'pregled' && (
+            <OverviewTab
+              data={data}
+              onBack={() => navigate('danas')}
+              onNavigate={navigate}
             />
           )}
           {tab === 'postavke' && (

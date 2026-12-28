@@ -117,6 +117,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [missingKey, setMissingKey] = useState(false);
   const [capturedPhotos, setCapturedPhotos] = useState<{ base64: string; dataUrl: string }[]>([]);
+  const [photoNote, setPhotoNote] = useState('');
   const previewUrl = capturedPhotos[0]?.dataUrl || null;
 
   // Barcode state (native BarcodeDetector — 0 KB!)
@@ -207,6 +208,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
     setError(null);
     setMissingKey(false);
     setCapturedPhotos([]);
+    setPhotoNote('');
     setMealResult(null);
     setFoodProduct(null);
     setPillDraft(null);
@@ -348,11 +350,11 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
 
     try {
       if (mode === 'meal') {
-        const res = await analyzeMealPhoto(base64List, apiKey);
+        const res = await analyzeMealPhoto(base64List, apiKey, photoNote);
         setMealResult(res);
         setMealGrams(res.grams || 250);
       } else if (mode === 'label') {
-        const res: LabelAnalysisResult = await analyzeFoodLabelPhoto(base64List, apiKey);
+        const res: LabelAnalysisResult = await analyzeFoodLabelPhoto(base64List, apiKey, photoNote);
         const product: FoodProduct = {
           id: `ai-prod-${Date.now()}`,
           name: res.name || 'Skenirani proizvod',
@@ -764,6 +766,47 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                         <ImageIcon className="w-4 h-4" />
                         + Iz galerije
                       </button>
+                    </div>
+                  )}
+
+                  {(mode === 'meal' || mode === 'label') && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-extrabold text-[#14281c] block">
+                        Dodatne informacije za točniju procjenu (neobavezno)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={photoNote}
+                        onChange={(e) => setPhotoNote(e.target.value)}
+                        placeholder={
+                          mode === 'meal'
+                            ? 'Npr. prženo na maslinovom ulju, bez šećera, 2 žlice umaka, pola porcije...'
+                            : 'Npr. pojedena polovica pakiranja, pripremljeno s mlijekom...'
+                        }
+                        className="w-full rounded-2xl bg-[#f4f6f1] px-3 py-2 text-xs font-medium text-[#14281c] placeholder:text-[#6b7b70]/75 outline-none focus:ring-2 focus:ring-[#3f8a2a] resize-none select-text"
+                      />
+                      {mode === 'meal' && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {['+ malo maslinovog ulja', 'Bez šećera', 'Pola porcije', 'Domaće'].map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() =>
+                                setPhotoNote((prev) =>
+                                  prev.toLowerCase().includes(chip.toLowerCase())
+                                    ? prev
+                                    : prev.trim()
+                                    ? `${prev.trim()}, ${chip}`
+                                    : chip
+                                )
+                              }
+                              className="px-2.5 py-1 rounded-full bg-[#f4f7f0] text-[11px] font-bold text-[#2f6b2a] active:scale-95 transition-transform"
+                            >
+                              {chip}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 

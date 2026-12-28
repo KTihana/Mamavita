@@ -1,9 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Footprints, RefreshCw, Plus, Trash2, Scale, Ruler, Flame, Smartphone, Check, HeartPulse } from 'lucide-react';
-import { BloodPressureEntry, BodyMeasurement, ExerciseEntry, MamavitaData } from '../types';
+import { Footprints, RefreshCw, Plus, Trash2, Scale, Ruler, Flame, Smartphone, Check, HeartPulse, Droplet } from 'lucide-react';
+import {
+  BloodPressureEntry,
+  BloodSugarContext,
+  BloodSugarEntry,
+  BLOOD_SUGAR_CONTEXT_LABELS,
+  BodyMeasurement,
+  ExerciseEntry,
+  MamavitaData,
+} from '../types';
 import { formatCroatianDate, getDailyMeta, getTodayKey } from '../services/storage';
 import { isNativeStepSyncSupported, syncPhoneSteps } from '../services/steps';
-import { classifyBloodPressure } from '../utils/nutritionMath';
+import { classifyBloodPressure, classifyBloodSugar } from '../utils/nutritionMath';
 import { WeightChart } from './WeightChart';
 
 interface FitnessPanelProps {
@@ -17,6 +25,8 @@ interface FitnessPanelProps {
   onDeleteMeasurement: (id: string) => void;
   onAddBloodPressure: (bp: Omit<BloodPressureEntry, 'id' | 'createdAt'>) => void;
   onDeleteBloodPressure: (id: string) => void;
+  onAddBloodSugar: (bs: Omit<BloodSugarEntry, 'id' | 'createdAt'>) => void;
+  onDeleteBloodSugar: (id: string) => void;
 }
 
 const EXERCISE_PRESETS: { name: string; emoji: string; kcalPerMin: number }[] = [
@@ -40,6 +50,8 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
   onDeleteMeasurement,
   onAddBloodPressure,
   onDeleteBloodPressure,
+  onAddBloodSugar,
+  onDeleteBloodSugar,
 }) => {
   const meta = getDailyMeta(data, dateKey);
   const steps = meta.steps || 0;
@@ -78,6 +90,14 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
   const [bpTime, setBpTime] = useState(nowTimeStr);
   const [bpNote, setBpNote] = useState('');
   const [bpError, setBpError] = useState<string | null>(null);
+
+  // Blood sugar form (sub-tab inside Tlak/Šećer)
+  const [healthSubTab, setHealthSubTab] = useState<'tlak' | 'secer'>('tlak');
+  const [bsVal, setBsVal] = useState('');
+  const [bsContext, setBsContext] = useState<BloodSugarContext>('nataste');
+  const [bsTime, setBsTime] = useState(nowTimeStr);
+  const [bsNote, setBsNote] = useState('');
+  const [bsError, setBsError] = useState<string | null>(null);
 
   const handleSyncSteps = useCallback(async () => {
     if (!nativeSupported || !isToday) {
@@ -197,6 +217,25 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
     setBpTime(nowTimeStr());
   }
 
+  function handleSaveBloodSugar() {
+    setBsError(null);
+    const val = parseFloat(bsVal.replace(',', '.'));
+    if (Number.isNaN(val) || val < 1.5 || val > 35) {
+      setBsError('Unesi ispravnu vrijednost šećera u mmol/L (npr. 5,4).');
+      return;
+    }
+    onAddBloodSugar({
+      date: dateKey,
+      time: bsTime || nowTimeStr(),
+      mmolL: Math.round(val * 10) / 10,
+      context: bsContext,
+      note: bsNote.trim() || undefined,
+    });
+    setBsVal('');
+    setBsNote('');
+    setBsTime(nowTimeStr());
+  }
+
   if (section === 'tlak') {
     const sortedBp = (data.bloodPressure || []).slice().sort((a, b) => b.createdAt - a.createdAt);
     const latest = sortedBp[0];
@@ -210,8 +249,206 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
         ? Math.round(recent.reduce((acc, x) => acc + x.diastolic, 0) / recent.length)
         : null;
 
+    const sortedBs = (data.bloodSugar || []).slice().sort((a, b) => b.createdAt - a.createdAt);
+    const latestBs = sortedBs[0];
+    const recentBs = sortedBs.slice(0, 7);
+    const avgBs =
+      recentBs.length >= 2
+        ? Math.round((recentBs.reduce((acc, x) => acc + x.mmolL, 0) / recentBs.length) * 10) / 10
+        : null;
+
     return (
       <div className="space-y-3.5">
+        {/* Sub-switcher: Krvni tlak | Šećer u krvi */}
+        <div className="grid grid-cols-2 bg-white/75 rounded-full p-1 border border-[#14281c]/6">
+          <button
+            type="button"
+            onClick={() => setHealthSubTab('tlak')}
+            className={`py-2 px-3 rounded-full text-[12.5px] font-extrabold transition-all ${
+              healthSubTab === 'tlak' ? 'bg-[#d3eba5] text-[#2f6b2a]' : 'text-[#6b7b70]'
+            }`}
+          >
+            ❤️ Krvni tlak
+          </button>
+          <button
+            type="button"
+            onClick={() => setHealthSubTab('secer')}
+            className={`py-2 px-3 rounded-full text-[12.5px] font-extrabold transition-all ${
+              healthSubTab === 'secer' ? 'bg-[#d3eba5] text-[#2f6b2a]' : 'text-[#6b7b70]'
+            }`}
+          >
+            🩸 Šećer u krvi
+          </button>
+        </div>
+
+        {healthSubTab === 'secer' ? (
+          <>
+            {/* Latest Blood Sugar Summary */}
+            {latestBs && (() => {
+              const status = classifyBloodSugar(latestBs.mmolL, latestBs.context);
+              return (
+                <div className="fresh-hero p-[18px] space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-[#2f6b2a]">Zadnje mjerenje šećera</span>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <b className="text-[32px] font-extrabold text-[#14281c] leading-none">
+                          {latestBs.mmolL.toFixed(1).replace('.', ',')}
+                        </b>
+                        <span className="text-sm font-bold text-[#2f6b2a]">mmol/L</span>
+                      </div>
+                      <span className="text-xs font-semibold text-[#2f6b2a]">
+                        {formatCroatianDate(latestBs.date)} · {latestBs.time} ·{' '}
+                        {BLOOD_SUGAR_CONTEXT_LABELS[latestBs.context]}
+                      </span>
+                    </div>
+                    <span
+                      className="px-3 py-1.5 rounded-full text-xs font-extrabold shrink-0"
+                      style={{ backgroundColor: status.bg, color: status.text }}
+                    >
+                      {status.label}
+                    </span>
+                  </div>
+
+                  {avgBs !== null && (
+                    <div className="bg-white/70 rounded-2xl px-3 py-2 flex items-center justify-between text-xs font-bold text-[#14281c]">
+                      <span className="text-[#6b7b70]">Prosjek zadnjih {recentBs.length} mjerenja</span>
+                      <span>{avgBs.toFixed(1).replace('.', ',')} mmol/L</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Blood Sugar Input Card */}
+            <div className="fresh-card p-[18px] space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-[40px] h-[40px] rounded-[14px] bg-[#e5f3ff] text-[#1d6fb8] flex items-center justify-center shrink-0">
+                  <Droplet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-[16px] font-extrabold text-[#14281c]">Upiši šećer u krvi</h3>
+                  <p className="text-[12px] font-semibold text-[#6b7b70]">
+                    Vrijednost u mmol/L (npr. 5,4)
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs font-bold text-[#6b7b70]">Šećer (mmol/L)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={bsVal}
+                    onChange={(e) => {
+                      setBsVal(e.target.value);
+                      if (bsError) setBsError(null);
+                    }}
+                    placeholder="npr. 5,4"
+                    className="w-full mt-1 px-3.5 py-3 rounded-2xl bg-[#f4f6f1] font-extrabold text-base outline-none focus:ring-2 focus:ring-[#3f8a2a]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-[#6b7b70]">Vrijeme</label>
+                  <input
+                    type="time"
+                    value={bsTime}
+                    onChange={(e) => setBsTime(e.target.value)}
+                    className="w-full mt-1 px-3.5 py-3 rounded-2xl bg-[#f4f6f1] font-bold text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-[#6b7b70] block mb-1.5">Kada je mjereno?</label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(Object.keys(BLOOD_SUGAR_CONTEXT_LABELS) as BloodSugarContext[]).map((ctx) => (
+                    <button
+                      key={ctx}
+                      type="button"
+                      onClick={() => setBsContext(ctx)}
+                      className={`py-2 px-2.5 rounded-full text-xs font-extrabold transition-colors ${
+                        bsContext === ctx
+                          ? 'bg-[#14281c] text-white'
+                          : 'bg-[#f4f6f1] text-[#6b7b70]'
+                      }`}
+                    >
+                      {BLOOD_SUGAR_CONTEXT_LABELS[ctx]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-[#6b7b70]">Napomena (neobavezno)</label>
+                <input
+                  type="text"
+                  value={bsNote}
+                  onChange={(e) => setBsNote(e.target.value)}
+                  placeholder="npr. Prije doručka, nakon ručka..."
+                  className="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-[#f4f6f1] text-sm font-medium outline-none"
+                />
+              </div>
+
+              {bsError && (
+                <p className="text-xs font-bold text-red-600 bg-red-50 rounded-xl px-3 py-2">{bsError}</p>
+              )}
+
+              <button
+                type="button"
+                onClick={handleSaveBloodSugar}
+                className="fresh-btn-primary w-full h-12 font-extrabold text-[14.5px]"
+              >
+                Spremi mjerenje šećera
+              </button>
+            </div>
+
+            {/* Blood Sugar History */}
+            {sortedBs.length > 0 && (
+              <div className="fresh-card p-[18px]">
+                <h3 className="text-[16px] font-extrabold text-[#14281c] mb-2">
+                  Povijest mjerenja šećera ({sortedBs.length})
+                </h3>
+                <div className="divide-y divide-[#14281c]/8">
+                  {sortedBs.slice(0, 30).map((b) => {
+                    const status = classifyBloodSugar(b.mmolL, b.context);
+                    return (
+                      <div key={b.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <b className="text-[15px] font-extrabold text-[#14281c]">
+                              {b.mmolL.toFixed(1).replace('.', ',')} mmol/L
+                            </b>
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold"
+                              style={{ backgroundColor: status.bg, color: status.text }}
+                            >
+                              {status.label}
+                            </span>
+                          </div>
+                          <small className="block text-xs font-semibold text-[#6b7b70] mt-0.5">
+                            {formatCroatianDate(b.date)} · {b.time} · {BLOOD_SUGAR_CONTEXT_LABELS[b.context]}
+                            {b.note ? ` · ${b.note}` : ''}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteBloodSugar(b.id)}
+                          className="w-8 h-8 rounded-full text-[#6b7b70] hover:text-red-600 flex items-center justify-center shrink-0"
+                          aria-label="Obriši mjerenje šećera"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
         {/* Latest BP Summary */}
         {latest && (() => {
           const status = classifyBloodPressure(latest.systolic, latest.diastolic);
@@ -398,6 +635,8 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
             </div>
           </div>
         )}
+          </>
+        )}
       </div>
     );
   }
@@ -466,7 +705,9 @@ export const FitnessPanel: React.FC<FitnessPanelProps> = ({
                     <Smartphone className="w-3.5 h-3.5 shrink-0" />
                     {syncState === 'unavailable'
                       ? 'Senzor koraka nije dostupan'
-                      : 'Automatski sinkronizirano s mobitelom'}
+                      : steps > 0
+                      ? 'Sinkronizirano sa senzorom mobitela'
+                      : 'Senzor aktivan — broji dok hodaš'}
                   </span>
                   {syncState !== 'unavailable' && (
                     <button

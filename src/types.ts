@@ -131,6 +131,25 @@ export interface BloodPressureEntry {
   createdAt: number;
 }
 
+export type BloodSugarContext = 'nataste' | 'prije_obroka' | 'nakon_obroka' | 'navecer';
+
+export const BLOOD_SUGAR_CONTEXT_LABELS: Record<BloodSugarContext, string> = {
+  nataste: 'Natašte',
+  prije_obroka: 'Prije obroka',
+  nakon_obroka: '2h nakon obroka',
+  navecer: 'Navečer',
+};
+
+export interface BloodSugarEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  mmolL: number; // mmol/L (npr. 5.4)
+  context: BloodSugarContext;
+  note?: string;
+  createdAt: number;
+}
+
 export type PillTimeSlot = 'jutro' | 'podne' | 'vecer' | 'spavanje' | 'po_potrebi';
 
 export const PILL_TIME_LABELS: Record<PillTimeSlot, { label: string; emoji: string; defaultTime: string }> = {
@@ -258,9 +277,10 @@ export interface MamavitaData {
   exercises: ExerciseEntry[];
   measurements: BodyMeasurement[];
   bloodPressure: BloodPressureEntry[];
+  bloodSugar: BloodSugarEntry[];
   teas: TeaItem[];
 }
 
-export type ActiveTab = 'danas' | 'prehrana' | 'tablete' | 'njega' | 'postavke';
+export type ActiveTab = 'danas' | 'prehrana' | 'tablete' | 'njega' | 'pregled' | 'postavke';
 
 export type ScannerMode = 'meal' | 'barcode' | 'label' | 'pill' | 'skincare';

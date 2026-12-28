@@ -51,6 +51,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          cp Mamavita.apk "Mamavita-v${VERSION}.apk"
 
       - name: Publish GitHub Release with Mamavita.apk
         uses: softprops/action-gh-release@v2
@@ -59,4 +60,6 @@ jobs:
           name: Mamavita v${{ steps.ver.outputs.version }}
           generate_release_notes: true
           make_latest: true
-          files: Mamavita.apk
+          files: |
+            Mamavita.apk
+            Mamavita-v${{ steps.ver.outputs.version }}.apk
